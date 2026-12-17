@@ -1,0 +1,3720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AquaDose — Smart Water Quality Monitoring &amp; ESP32 Control</title>
+  <style>
+    /* =========================================================================
+       AquaDose — Deep Navy / Cyan Glassmorphism Engineering Dashboard
+       Offline-ready: zero external CSS, JS, or font CDN dependencies.
+       ========================================================================= */
+    :root {
+      --bg-abyss: #020813;
+      --bg-deep: #051326;
+      --bg-mid: #08203e;
+      --glass-bg: rgba(9, 28, 54, 0.64);
+      --glass-bg-strong: rgba(8, 25, 49, 0.84);
+      --glass-border: rgba(56, 189, 248, 0.22);
+      --glass-border-hover: rgba(0, 229, 255, 0.5);
+      --cyan: #00e5ff;
+      --aqua: #38bdf8;
+      --teal: #2dd4bf;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #fb7185;
+      --text-primary: #f0f9ff;
+      --text-secondary: #94b8d8;
+      --text-muted: #5d80a6;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --shadow-card: 0 18px 45px rgba(0, 8, 22, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      color-scheme: dark;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: radial-gradient(circle at 18% 12%, #0b2d56 0%, transparent 45%),
+                  radial-gradient(circle at 84% 18%, #07385c 0%, transparent 42%),
+                  linear-gradient(175deg, var(--bg-abyss) 0%, var(--bg-deep) 45%, var(--bg-mid) 100%);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ---------- Underwater Ambient Background ---------- */
+    .ambient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .caustic-glow {
+      position: absolute;
+      top: -18%;
+      left: 10%;
+      width: 80%;
+      height: 55%;
+      background: conic-gradient(
+        from 160deg at 50% 0%,
+        transparent 0deg,
+        rgba(0, 229, 255, 0.07) 25deg,
+        transparent 55deg,
+        rgba(56, 189, 248, 0.06) 90deg,
+        transparent 130deg,
+        rgba(0, 229, 255, 0.05) 165deg,
+        transparent 200deg
+      );
+      filter: blur(36px);
+      animation: causticShift 18s ease-in-out infinite alternate;
+      transform-origin: 50% 0%;
+    }
+
+    @keyframes causticShift {
+      0%   { transform: rotate(-4deg) scale(1); opacity: 0.75; }
+      100% { transform: rotate(5deg) scale(1.08); opacity: 1; }
+    }
+
+    .wave-layer {
+      position: absolute;
+      bottom: -8px;
+      left: 0;
+      width: 200%;
+      height: 220px;
+      opacity: 0.22;
+    }
+
+    .wave-layer--back {
+      animation: waveDrift 24s linear infinite;
+      opacity: 0.14;
+      bottom: 12px;
+    }
+
+    .wave-layer--front {
+      animation: waveDrift 16s linear infinite reverse;
+      opacity: 0.2;
+    }
+
+    @keyframes waveDrift {
+      0%   { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+
+    #bubbleCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    #waterCursorCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* Hide native OS cursor only while custom desktop water-droplet cursor is active */
+    html.water-cursor-active,
+    html.water-cursor-active * {
+      cursor: none !important;
+    }
+
+    /* ---------- Main Layout ---------- */
+    .app-shell {
+      position: relative;
+      z-index: 2;
+      max-width: 1340px;
+      margin: 0 auto;
+      padding: 20px 20px 52px;
+      animation: fadeSlideIn 0.45s ease-out;
+    }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .glass-card {
+      background: var(--glass-bg);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .glass-card:hover {
+      border-color: var(--glass-border-hover);
+    }
+
+    /* ---------- Header ---------- */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 16px 22px;
+      margin-bottom: 16px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-icon {
+      width: 48px;
+      height: 48px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.22), rgba(56, 189, 248, 0.08));
+      border: 1px solid rgba(0, 229, 255, 0.42);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 24px rgba(0, 229, 255, 0.24);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .brand-title h1 {
+      font-size: 1.45rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #ffffff 10%, var(--cyan) 95%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .brand-badge {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(0, 229, 255, 0.14);
+      border: 1px solid rgba(0, 229, 255, 0.36);
+      color: var(--cyan);
+    }
+
+    .brand-sub {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .status-cluster {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 13px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: rgba(5, 19, 38, 0.76);
+      border: 1px solid rgba(148, 184, 216, 0.22);
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .pill-mono {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--amber);
+      box-shadow: 0 0 10px var(--amber);
+      flex-shrink: 0;
+    }
+
+    .pill--connected {
+      border-color: rgba(16, 185, 129, 0.5);
+      background: rgba(16, 185, 129, 0.14);
+      color: #a7f3d0;
+    }
+    .pill--connected .status-dot {
+      background: var(--emerald);
+      box-shadow: 0 0 12px var(--emerald);
+      animation: pulseDot 1.8s ease-in-out infinite;
+    }
+
+    .pill--disconnected {
+      border-color: rgba(251, 113, 133, 0.5);
+      background: rgba(251, 113, 133, 0.14);
+      color: #fecdd3;
+    }
+    .pill--disconnected .status-dot {
+      background: var(--rose);
+      box-shadow: 0 0 10px var(--rose);
+    }
+
+    .pill--connecting {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.16);
+      color: #fde68a;
+    }
+    .pill--connecting .status-dot {
+      background: var(--amber);
+      box-shadow: 0 0 12px var(--amber);
+      animation: pulseDot 1s ease-in-out infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.32); opacity: 0.65; }
+    }
+
+    /* ---------- Connection Settings & Diagnostics Panel ---------- */
+    .diag-panel {
+      padding: 16px 20px;
+      margin-bottom: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .conn-settings {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.15);
+    }
+
+    .conn-form {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .conn-label {
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--aqua);
+      white-space: nowrap;
+    }
+
+    .conn-input {
+      flex: 1;
+      min-width: 210px;
+      max-width: 300px;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      background: rgba(3, 12, 26, 0.82);
+      color: var(--text-primary);
+      outline: none;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .conn-input:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 3px rgba(0, 229, 255, 0.16);
+    }
+
+    .conn-save-opt {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .conn-save-opt input[type="checkbox"] {
+      accent-color: var(--cyan);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .btn-sm {
+      padding: 9px 14px;
+      font-size: 0.82rem;
+    }
+
+    .conn-ip-chip {
+      font-family: var(--font-mono);
+      font-size: 0.77rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(4, 15, 31, 0.76);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      color: #bae6fd;
+      white-space: nowrap;
+    }
+
+    .diag-alert {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      background: rgba(251, 113, 133, 0.14);
+      border: 1px solid rgba(251, 113, 133, 0.48);
+      color: #ffe4e6;
+      font-size: 0.83rem;
+    }
+
+    .diag-alert.visible {
+      display: flex;
+    }
+
+    .diag-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .diag-cell {
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(4, 15, 31, 0.64);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .diag-k {
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .diag-v {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-primary);
+      word-break: break-word;
+    }
+
+    .diag-v.ok { color: #6ee7b7; }
+    .diag-v.err { color: #fda4af; }
+    .diag-v.warn { color: #fcd34d; }
+
+    /* ---------- System Control Bar ---------- */
+    .system-bar {
+      padding: 16px 20px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .system-meta-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .system-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* ---------- Section Headings ---------- */
+    .section-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin: 26px 0 14px;
+    }
+
+    .section-title {
+      font-size: 1.08rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+
+    .section-title::before {
+      content: "";
+      width: 4px;
+      height: 18px;
+      border-radius: 4px;
+      background: linear-gradient(180deg, var(--cyan), var(--aqua));
+      box-shadow: 0 0 10px var(--cyan);
+    }
+
+    .section-subtitle {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    /* ---------- Featured Turbidity Water-Condition Hero + 3-Sensor Grid ---------- */
+    .turbidity-hero {
+      padding: 20px 22px;
+      margin-bottom: 18px;
+      display: grid;
+      grid-template-columns: 230px 1fr;
+      gap: 22px;
+      align-items: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .turbidity-hero.state-clean {
+      border-color: rgba(16, 185, 129, 0.45);
+      box-shadow: 0 18px 45px rgba(0, 8, 22, 0.55), 0 0 30px rgba(0, 229, 255, 0.12);
+    }
+
+    .turbidity-hero.state-cloudy {
+      border-color: rgba(245, 158, 11, 0.52);
+      box-shadow: 0 18px 45px rgba(0, 8, 22, 0.55), 0 0 30px rgba(245, 158, 11, 0.12);
+    }
+
+    .turbidity-hero.state-unavailable {
+      border-color: rgba(251, 113, 133, 0.42);
+    }
+
+    .water-beaker-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 12px;
+      border-radius: var(--radius-md);
+      background: rgba(3, 13, 28, 0.72);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+
+    .beaker-svg {
+      width: 170px;
+      height: 150px;
+      display: block;
+    }
+
+    .beaker-wave {
+      animation: beakerWave 3s ease-in-out infinite alternate;
+    }
+
+    @keyframes beakerWave {
+      0%   { transform: translateX(-6px); }
+      100% { transform: translateX(6px); }
+    }
+
+    .clarity-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .clarity-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+
+    .clarity-kicker {
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--aqua);
+    }
+
+    .clarity-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: 0.02em;
+      padding: 10px 18px;
+      border-radius: var(--radius-md);
+      border: 1px solid rgba(148, 184, 216, 0.3);
+      background: rgba(4, 15, 31, 0.75);
+      color: var(--text-secondary);
+    }
+
+    .clarity-badge.clean {
+      border-color: rgba(16, 185, 129, 0.55);
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      box-shadow: 0 0 24px rgba(16, 185, 129, 0.18);
+    }
+
+    .clarity-badge.cloudy {
+      border-color: rgba(245, 158, 11, 0.6);
+      background: rgba(245, 158, 11, 0.16);
+      color: #fde68a;
+      box-shadow: 0 0 24px rgba(245, 158, 11, 0.18);
+    }
+
+    .clarity-badge.unavailable {
+      border-color: rgba(251, 113, 133, 0.5);
+      background: rgba(251, 113, 133, 0.14);
+      color: #fecdd3;
+    }
+
+    .clarity-metrics {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .clarity-voltage {
+      font-family: var(--font-mono);
+      font-size: 2.1rem;
+      font-weight: 700;
+      color: #ffffff;
+    }
+
+    .clarity-ref-chip {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      padding: 5px 10px;
+      border-radius: 8px;
+      background: rgba(4, 17, 36, 0.7);
+      border: 1px solid rgba(56, 189, 248, 0.22);
+      color: var(--text-secondary);
+    }
+
+    .experimental-disclaimer {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(3, 15, 32, 0.62);
+      border-left: 3px solid var(--aqua);
+    }
+
+    /* ---------- 3-Sensor Grid ---------- */
+    .sensor-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .sensor-card {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .sensor-card::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--accent-color, var(--cyan)), transparent);
+      opacity: 0.8;
+    }
+
+    .sensor-card--ph { --accent-color: #00e5ff; }
+    .sensor-card--turb { --accent-color: #38bdf8; }
+    .sensor-card--temp { --accent-color: #2dd4bf; }
+
+    .sensor-card.stale {
+      border-color: rgba(245, 158, 11, 0.42);
+    }
+
+    .sensor-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .sensor-label {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    .sensor-hw {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .badge-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .sensor-state {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      border: 1px solid rgba(148, 184, 216, 0.3);
+      color: var(--text-secondary);
+      background: rgba(2, 12, 27, 0.55);
+      white-space: nowrap;
+    }
+
+    .sensor-state.ok {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+    }
+
+    .sensor-state.err {
+      border-color: rgba(251, 113, 133, 0.45);
+      background: rgba(251, 113, 133, 0.14);
+      color: #fda4af;
+    }
+
+    .sensor-state.stale {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: rgba(245, 158, 11, 0.16);
+      color: #fde68a;
+    }
+
+    .sensor-reading-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .sensor-value {
+      font-family: var(--font-mono);
+      font-size: 2.5rem;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+      color: #ffffff;
+      text-shadow: 0 0 24px rgba(0, 229, 255, 0.22);
+    }
+
+    .sensor-card.stale .sensor-value {
+      opacity: 0.76;
+    }
+
+    .sensor-unit {
+      font-family: var(--font-sans);
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--aqua);
+      margin-left: 4px;
+    }
+
+    .sensor-meta {
+      text-align: right;
+      font-size: 0.77rem;
+      color: var(--text-secondary);
+      font-family: var(--font-mono);
+    }
+
+    .neutral-cal-note {
+      font-size: 0.75rem;
+      color: #bae6fd;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      padding: 6px 10px;
+      border-radius: 8px;
+    }
+
+    .sensor-error-msg {
+      display: none;
+      font-size: 0.77rem;
+      color: #fecdd3;
+      background: rgba(251, 113, 133, 0.12);
+      border: 1px solid rgba(251, 113, 133, 0.32);
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+    }
+
+    .sensor-error-msg.visible {
+      display: block;
+    }
+
+    .meter-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .meter-track {
+      position: relative;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: visible;
+    }
+
+    .meter-track--ph {
+      background: linear-gradient(90deg, #f43f5e 0%, #f59e0b 25%, #10b981 50%, #00e5ff 70%, #6366f1 100%);
+      opacity: 0.85;
+    }
+
+    .meter-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #0284c7, var(--cyan));
+      width: 0%;
+      transition: width 0.4s ease;
+      box-shadow: 0 0 12px rgba(0, 229, 255, 0.45);
+    }
+
+    .meter-marker {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 2.5px solid #041326;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.8);
+      transform: translate(-50%, -50%);
+      transition: left 0.4s ease, opacity 0.25s ease;
+      opacity: 0;
+    }
+
+    .meter-marker.active { opacity: 1; }
+
+    .meter-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      color: var(--text-muted);
+    }
+
+    .chart-box {
+      position: relative;
+      height: 150px;
+      width: 100%;
+      border-radius: var(--radius-sm);
+      background: rgba(3, 12, 26, 0.64);
+      border: 1px solid rgba(56, 189, 248, 0.14);
+      overflow: hidden;
+    }
+
+    .chart-box canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      pointer-events: none;
+      padding: 4px 8px;
+      border-radius: 6px;
+      background: rgba(2, 11, 24, 0.94);
+      border: 1px solid rgba(0, 229, 255, 0.45);
+      color: #f0f9ff;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+      z-index: 4;
+    }
+
+    /* ---------- Pump Controls ---------- */
+    .cmd-feedback {
+      display: none;
+      padding: 10px 14px;
+      margin-bottom: 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      font-weight: 600;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(6, 26, 52, 0.8);
+      color: var(--text-primary);
+    }
+
+    .cmd-feedback.visible { display: block; }
+    .cmd-feedback.ok { border-color: rgba(16, 185, 129, 0.5); background: rgba(16, 185, 129, 0.14); color: #a7f3d0; }
+    .cmd-feedback.err { border-color: rgba(251, 113, 133, 0.5); background: rgba(251, 113, 133, 0.14); color: #fecdd3; }
+    .cmd-feedback.loading { border-color: rgba(0, 229, 255, 0.45); background: rgba(0, 229, 255, 0.12); color: #bae6fd; }
+
+    .pump-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+    }
+
+    .btn-lg {
+      padding: 14px 18px;
+      font-size: 0.95rem;
+      letter-spacing: 0.03em;
+    }
+
+    .transfer-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: rgba(148, 184, 216, 0.12);
+      border: 1px solid rgba(148, 184, 216, 0.25);
+      color: var(--text-secondary);
+    }
+
+    .transfer-badge.active {
+      background: rgba(0, 229, 255, 0.16);
+      border-color: rgba(0, 229, 255, 0.6);
+      color: var(--cyan);
+      box-shadow: 0 0 14px rgba(0, 229, 255, 0.22);
+    }
+
+    .pump-card {
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .pump-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .pump-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .pump-pin {
+      font-family: var(--font-mono);
+      font-size: 0.73rem;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .pump-badge {
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      background: rgba(148, 184, 216, 0.12);
+      border: 1px solid rgba(148, 184, 216, 0.25);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .pump-badge.running {
+      background: rgba(0, 229, 255, 0.18);
+      border-color: rgba(0, 229, 255, 0.65);
+      color: var(--cyan);
+      box-shadow: 0 0 16px rgba(0, 229, 255, 0.28);
+    }
+
+    .pump-badge.unknown {
+      background: rgba(251, 113, 133, 0.12);
+      border-color: rgba(251, 113, 133, 0.35);
+      color: #fda4af;
+    }
+
+    .countdown-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+    }
+
+    .countdown-time {
+      font-family: var(--font-mono);
+      font-size: 1.1rem;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+
+    .progress-track {
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--aqua), var(--cyan));
+      transition: width 0.12s linear;
+    }
+
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .btn {
+      cursor: pointer;
+      font-family: var(--font-sans);
+      font-weight: 700;
+      font-size: 0.86rem;
+      padding: 11px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      transition: all 0.2s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none !important;
+    }
+
+    .btn-on {
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.24), rgba(14, 165, 233, 0.26));
+      border-color: rgba(0, 229, 255, 0.52);
+      color: #e0f2fe;
+    }
+
+    .btn-on:hover:not(:disabled) {
+      background: linear-gradient(135deg, rgba(0, 229, 255, 0.38), rgba(14, 165, 233, 0.4));
+      box-shadow: 0 0 18px rgba(0, 229, 255, 0.3);
+      transform: translateY(-1px);
+    }
+
+    .btn-off {
+      background: rgba(251, 113, 133, 0.12);
+      border-color: rgba(251, 113, 133, 0.4);
+      color: #fecdd3;
+    }
+
+    .btn-off:hover:not(:disabled) {
+      background: rgba(251, 113, 133, 0.24);
+      border-color: rgba(251, 113, 133, 0.7);
+    }
+
+    .btn-fill {
+      width: 100%;
+      background: linear-gradient(135deg, #00e5ff 0%, #0284c7 100%);
+      color: #031122;
+      border: none;
+      box-shadow: 0 8px 24px rgba(0, 229, 255, 0.28);
+    }
+
+    .btn-fill:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+      box-shadow: 0 10px 28px rgba(0, 229, 255, 0.42);
+    }
+
+    .fill-controls {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .slider-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .slider-row input[type="range"] {
+      flex: 1;
+      accent-color: var(--cyan);
+      cursor: pointer;
+    }
+
+    .duration-badge {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 0.9rem;
+      min-width: 46px;
+      text-align: center;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: rgba(0, 229, 255, 0.14);
+      border: 1px solid rgba(0, 229, 255, 0.32);
+      color: var(--cyan);
+    }
+
+    .preset-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 7px;
+    }
+
+    .preset-btn {
+      cursor: pointer;
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      padding: 6px;
+      border-radius: 8px;
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      background: rgba(5, 19, 38, 0.6);
+      color: var(--text-secondary);
+      transition: all 0.18s ease;
+    }
+
+    .preset-btn:hover,
+    .preset-btn.active {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      background: rgba(0, 229, 255, 0.14);
+    }
+
+    .safety-note {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+    }
+
+    /* ---------- Project Process Visualization ---------- */
+    .process-card {
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .schematic-wrap {
+      width: 100%;
+      overflow-x: auto;
+      padding: 8px 4px;
+      border-radius: var(--radius-md);
+      background: rgba(3, 12, 26, 0.58);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+    }
+
+    .schematic-svg {
+      width: 100%;
+      min-width: 780px;
+      height: auto;
+      display: block;
+    }
+
+    .pipe-flow {
+      stroke-dasharray: 12 10;
+      stroke-opacity: 0.25;
+      transition: stroke 0.3s ease, stroke-opacity 0.3s ease;
+    }
+
+    .schematic-wrap.pump-active .pipe-flow {
+      stroke: #00e5ff;
+      stroke-opacity: 1;
+      animation: pipeMove 0.45s linear infinite;
+      filter: drop-shadow(0 0 6px #00e5ff);
+    }
+
+    .schematic-wrap.pump-active .pump-rotor {
+      animation: spinRotor 0.9s linear infinite;
+      transform-origin: 155px 115px;
+    }
+
+    .telemetry-pulse {
+      stroke-dasharray: 7 7;
+      stroke-opacity: 0.22;
+      transition: stroke-opacity 0.3s ease;
+    }
+
+    .schematic-wrap.backend-live .telemetry-pulse {
+      stroke-opacity: 0.95;
+      animation: pipeMove 1.4s linear infinite;
+    }
+
+    .chamber-wave {
+      animation: chamberBob 3.2s ease-in-out infinite alternate;
+    }
+
+    @keyframes pipeMove { to { stroke-dashoffset: -44; } }
+    @keyframes spinRotor { to { transform: rotate(360deg); } }
+    @keyframes chamberBob {
+      0%   { transform: translateY(0px); }
+      100% { transform: translateY(-4px); }
+    }
+
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .step-item {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      padding: 13px 14px;
+      border-radius: var(--radius-md);
+      background: rgba(5, 20, 40, 0.58);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .step-item.active {
+      border-color: rgba(0, 229, 255, 0.55);
+      box-shadow: 0 0 18px rgba(0, 229, 255, 0.12);
+    }
+
+    .step-num {
+      width: 26px;
+      height: 26px;
+      border-radius: 8px;
+      background: rgba(0, 229, 255, 0.14);
+      border: 1px solid rgba(0, 229, 255, 0.38);
+      color: var(--cyan);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .step-text h3 {
+      font-size: 0.86rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 2px;
+    }
+
+    .step-text p {
+      font-size: 0.77rem;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .step-status {
+      margin-top: 4px;
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+
+    .step-item.active .step-status {
+      color: var(--cyan);
+    }
+
+    /* ---------- Footer ---------- */
+    .footer-card {
+      margin-top: 22px;
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .pin-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .pin-chip {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 6px;
+      background: rgba(3, 14, 30, 0.75);
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      color: #bae6fd;
+    }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 1080px) {
+      .diag-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .sensor-grid,
+      .pump-grid,
+      .steps-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .turbidity-hero { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 720px) {
+      .app-shell { padding: 14px 12px 36px; }
+      .diag-grid,
+      .sensor-grid,
+      .pump-grid,
+      .steps-grid {
+        grid-template-columns: 1fr;
+      }
+      .sensor-value { font-size: 2.15rem; }
+      .topbar { padding: 14px 16px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .caustic-glow,
+      .wave-layer,
+      .pipe-flow,
+      .chamber-wave,
+      .telemetry-pulse,
+      .beaker-wave,
+      .status-dot {
+        animation: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="caustic-glow"></div>
+    <svg class="wave-layer wave-layer--back" viewBox="0 0 1440 220" preserveAspectRatio="none">
+      <path fill="rgba(56, 189, 248, 0.35)" d="M0,96 C180,160 360,32 540,96 C720,160 900,32 1080,96 C1260,160 1350,70 1440,96 L1440,220 L0,220 Z"></path>
+    </svg>
+    <svg class="wave-layer wave-layer--front" viewBox="0 0 1440 220" preserveAspectRatio="none">
+      <path fill="rgba(0, 229, 255, 0.28)" d="M0,128 C200,72 400,180 600,120 C800,60 1000,175 1200,118 C1320,84 1390,112 1440,128 L1440,220 L0,220 Z"></path>
+    </svg>
+  </div>
+  <canvas id="bubbleCanvas" aria-hidden="true"></canvas>
+  <canvas id="waterCursorCanvas" aria-hidden="true"></canvas>
+
+  <main class="app-shell">
+    <!-- Header -->
+    <header class="glass-card topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 28 28" fill="none">
+            <path d="M14 2.5C14 2.5 6 11.4 6 17.2C6 21.8 9.6 25.5 14 25.5C18.4 25.5 22 21.8 22 17.2C22 11.4 14 2.5 14 2.5Z" stroke="#00e5ff" stroke-width="2" fill="rgba(0,229,255,0.16)"/>
+            <path d="M9.5 18.2C10.8 16.9 12.2 19.3 14 18.2C15.8 17.1 17.1 19.2 18.5 18.2" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">
+            <h1>AquaDose</h1>
+            <span class="brand-badge">ESP32 Telemetry</span>
+          </div>
+          <p class="brand-sub">Smart Water Quality Monitoring System</p>
+        </div>
+      </div>
+
+      <div class="status-cluster">
+        <div id="connPill" class="pill pill--disconnected" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span id="connText">ESP32 DISCONNECTED</span>
+        </div>
+        <div class="pill pill-mono" id="apiTargetPill">Connected IP: None</div>
+        <div class="pill pill-mono" id="lastUpdatePill">Last Update: --</div>
+      </div>
+    </header>
+
+    <!-- Dynamic ESP32 Connection Settings & System Status Panel -->
+    <section class="glass-card diag-panel" aria-label="ESP32 Wi-Fi Connection Settings and System Status">
+      <div class="conn-settings">
+        <form id="connForm" class="conn-form" novalidate>
+          <label class="conn-label" for="espIpInput">ESP32 IP</label>
+          <input
+            id="espIpInput"
+            class="conn-input"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="e.g. 10.95.67.57 (PAWANI hotspot ESP32 IP)"
+            aria-label="ESP32 IP address"
+          />
+          <button id="connectBtn" class="btn btn-on btn-sm" type="submit">CONNECT</button>
+          <button id="disconnectBtn" class="btn btn-off btn-sm" type="button">DISCONNECT</button>
+          <label class="conn-save-opt" title="Store ESP32 IP in browser localStorage">
+            <input id="saveIpChk" type="checkbox" checked />
+            <span>Save IP</span>
+          </label>
+        </form>
+        <div class="conn-ip-chip" id="connectedIpChip">ESP32 Status: Disconnected</div>
+      </div>
+
+      <div id="diagAlert" class="diag-alert" role="alert">
+        <span id="diagAlertText">ESP32 DISCONNECTED — Enter the ESP32 IP from Serial Monitor (same Wi-Fi hotspot) and click CONNECT.</span>
+        <span class="pill-mono" id="retryCounterPill">Idle</span>
+      </div>
+
+      <div class="diag-grid">
+        <div class="diag-cell">
+          <span class="diag-k">ESP32 Connection</span>
+          <span class="diag-v warn" id="diagApiStatus">Enter ESP32 IP &amp; click CONNECT</span>
+        </div>
+        <div class="diag-cell">
+          <span class="diag-k">API Endpoint Mode</span>
+          <span class="diag-v" id="diagConnMethod">Not set</span>
+        </div>
+        <div class="diag-cell">
+          <span class="diag-k">Last Data Update</span>
+          <span class="diag-v" id="diagLastSync">Never</span>
+        </div>
+        <div class="diag-cell">
+          <span class="diag-k">System &amp; Pump Status</span>
+          <span class="diag-v" id="diagSensors">System: -- · Pump: --</span>
+        </div>
+        <div class="diag-cell">
+          <span class="diag-k">Selected Sensor</span>
+          <span class="diag-v" id="diagPumps">--</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Featured Turbidity Water Condition Indicator -->
+    <section aria-labelledby="sec-clarity">
+      <div class="section-header">
+        <h2 id="sec-clarity" class="section-title">Turbidity Water-Clarity Assessment</h2>
+        <span class="section-subtitle">Experimental optical clarity threshold: 1.30 V (ADS1115 Channel A3)</span>
+      </div>
+
+      <div id="turbidityHero" class="glass-card turbidity-hero state-unavailable">
+        <div class="water-beaker-box">
+          <svg class="beaker-svg" viewBox="0 0 180 155" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Animated water sample clarity visual">
+            <defs>
+              <clipPath id="beakerClip">
+                <rect x="34" y="26" width="112" height="106" rx="14"/>
+              </clipPath>
+              <linearGradient id="beakerFluidGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop id="fluidStopTop" offset="0%" stop-color="#38bdf8" stop-opacity="0.32"/>
+                <stop id="fluidStopBot" offset="100%" stop-color="#0284c7" stop-opacity="0.62"/>
+              </linearGradient>
+            </defs>
+            <!-- Chamber glass -->
+            <rect x="30" y="20" width="120" height="116" rx="16" fill="rgba(4,16,34,0.75)" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2"/>
+            <!-- Animated water body -->
+            <g clip-path="url(#beakerClip)">
+              <g class="beaker-wave">
+                <path id="beakerLiquidPath" d="M18 66 Q48 56 78 66 T138 66 T198 66 L198 140 L18 140 Z" fill="url(#beakerFluidGrad)"/>
+              </g>
+              <!-- Suspended cloudiness particles (visible when more turbid) -->
+              <g id="cloudyParticles" opacity="0">
+                <circle cx="56" cy="92" r="3" fill="#fcd34d" opacity="0.65"/>
+                <circle cx="88" cy="110" r="4" fill="#f59e0b" opacity="0.5"/>
+                <circle cx="118" cy="88" r="2.6" fill="#fde68a" opacity="0.7"/>
+                <circle cx="72" cy="120" r="2.2" fill="#f59e0b" opacity="0.55"/>
+                <circle cx="105" cy="102" r="3.2" fill="#fcd34d" opacity="0.5"/>
+                <circle cx="132" cy="116" r="2.4" fill="#fde68a" opacity="0.6"/>
+              </g>
+            </g>
+            <!-- Graduations -->
+            <line x1="36" y1="54" x2="46" y2="54" stroke="#94b8d8" stroke-opacity="0.45" stroke-width="1.5"/>
+            <line x1="36" y1="80" x2="50" y2="80" stroke="#94b8d8" stroke-opacity="0.45" stroke-width="1.5"/>
+            <line x1="36" y1="106" x2="46" y2="106" stroke="#94b8d8" stroke-opacity="0.45" stroke-width="1.5"/>
+          </svg>
+          <span class="pill-mono" id="beakerCaption" style="margin-top:6px;">Not Measuring</span>
+        </div>
+
+        <div class="clarity-panel">
+          <div class="clarity-top">
+            <div>
+              <div class="clarity-kicker">Experimental Water-Clarity Assessment</div>
+              <div id="clarityBadge" class="clarity-badge unavailable">TURBIDITY SENSOR ERROR</div>
+            </div>
+            <div class="clarity-metrics">
+              <div class="clarity-voltage" id="heroTurbVoltage">-- <span class="sensor-unit">V</span></div>
+              <span class="clarity-ref-chip" id="thresholdRefChip">Threshold: 1.30 V (&ge; = CLEARER WATER)</span>
+            </div>
+          </div>
+
+          <div class="experimental-disclaimer" id="clarityDisclaimer">
+            <strong>Experimental Water-Clarity Assessment:</strong> Voltage &ge; 1.30 V indicates <strong>CLEARER WATER</strong>; voltage &lt; 1.30 V indicates <strong>MORE TURBID WATER</strong>. Not calibrated for NTU, and turbidity alone cannot establish drinking-water or microbiological safety.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Sensor Dashboard (3 Cards) -->
+    <section aria-labelledby="sec-telemetry">
+      <div class="section-header">
+        <h2 id="sec-telemetry" class="section-title">Live Sensor Telemetry &amp; Trend Graphs</h2>
+        <span class="section-subtitle">Updates every ~1.8 s while system is running; graphs store actual ESP32 readings only</span>
+      </div>
+
+      <div class="sensor-grid">
+        <!-- pH Card -->
+        <article id="phCard" class="glass-card sensor-card sensor-card--ph">
+          <div class="sensor-head">
+            <div>
+              <div class="sensor-label">pH Sensor</div>
+              <div class="sensor-hw">ADS1115 &middot; Channel A0</div>
+            </div>
+            <div class="badge-group">
+              <span id="phStaleBadge" class="sensor-state stale" style="display:none;">Stopped</span>
+              <span id="phStatus" class="sensor-state">Disconnected</span>
+            </div>
+          </div>
+
+          <div class="sensor-reading-row">
+            <div class="sensor-value" id="phVal">--<span class="sensor-unit">pH</span></div>
+            <div class="sensor-meta" id="phMeta">Voltage: -- V</div>
+          </div>
+
+          <div class="neutral-cal-note" id="phCalNote">
+            Reading Status: <strong id="phReadState">Not Measuring</strong>
+          </div>
+
+          <div id="phError" class="sensor-error-msg"></div>
+
+          <div class="meter-wrap">
+            <div class="meter-track meter-track--ph">
+              <div id="phMarker" class="meter-marker"></div>
+            </div>
+            <div class="meter-labels">
+              <span>0 Acidic</span>
+              <span>7 Neutral</span>
+              <span>14 Alkaline</span>
+            </div>
+          </div>
+
+          <div class="chart-box">
+            <canvas id="phChart" aria-label="Live pH history graph"></canvas>
+            <div class="chart-tooltip" id="phTip"></div>
+          </div>
+        </article>
+
+        <!-- Turbidity Card -->
+        <article id="turbCard" class="glass-card sensor-card sensor-card--turb">
+          <div class="sensor-head">
+            <div>
+              <div class="sensor-label">Turbidity Sensor</div>
+              <div class="sensor-hw">ADS1115 &middot; Channel A3</div>
+            </div>
+            <div class="badge-group">
+              <span id="turbStaleBadge" class="sensor-state stale" style="display:none;">Stopped</span>
+              <span id="turbStatus" class="sensor-state">Disconnected</span>
+            </div>
+          </div>
+
+          <div class="sensor-reading-row">
+            <div class="sensor-value" id="turbVal">--<span class="sensor-unit">V</span></div>
+            <div class="sensor-meta" id="turbMeta">Threshold: 1.30 V</div>
+          </div>
+
+          <div class="neutral-cal-note" id="turbClarityMini">
+            Experimental Clarity: <strong>TURBIDITY SENSOR ERROR</strong>
+          </div>
+
+          <div id="turbError" class="sensor-error-msg"></div>
+
+          <div class="meter-wrap">
+            <div class="meter-track">
+              <div id="turbFill" class="meter-fill"></div>
+            </div>
+            <div class="meter-labels">
+              <span>0.00 V</span>
+              <span>1.30 V Threshold</span>
+              <span>3.30 V</span>
+            </div>
+          </div>
+
+          <div class="chart-box">
+            <canvas id="turbChart" aria-label="Live turbidity voltage history graph"></canvas>
+            <div class="chart-tooltip" id="turbTip"></div>
+          </div>
+        </article>
+
+        <!-- Temperature Card -->
+        <article id="tempCard" class="glass-card sensor-card sensor-card--temp">
+          <div class="sensor-head">
+            <div>
+              <div class="sensor-label">Temperature Sensor</div>
+              <div class="sensor-hw">DS18B20 OneWire &middot; GPIO 4</div>
+            </div>
+            <div class="badge-group">
+              <span id="tempStaleBadge" class="sensor-state stale" style="display:none;">Stopped</span>
+              <span id="tempStatus" class="sensor-state">Disconnected</span>
+            </div>
+          </div>
+
+          <div class="sensor-reading-row">
+            <div class="sensor-value" id="tempVal">--<span class="sensor-unit">&deg;C</span></div>
+            <div class="sensor-meta" id="tempMeta">-- &deg;F</div>
+          </div>
+
+          <div id="tempError" class="sensor-error-msg"></div>
+
+          <div class="meter-wrap">
+            <div class="meter-track">
+              <div id="tempFill" class="meter-fill" style="background: linear-gradient(90deg, #38bdf8, #2dd4bf);"></div>
+            </div>
+            <div class="meter-labels">
+              <span>0 &deg;C</span>
+              <span>25 &deg;C</span>
+              <span>50 &deg;C</span>
+            </div>
+          </div>
+
+          <div class="chart-box">
+            <canvas id="tempChart" aria-label="Live temperature history graph"></canvas>
+            <div class="chart-tooltip" id="tempTip"></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- System & Mini Pump Controls -->
+    <section aria-labelledby="sec-pumps">
+      <div class="section-header">
+        <h2 id="sec-pumps" class="section-title">System &amp; Pump Control</h2>
+        <span class="section-subtitle">Backend-confirmed status only &middot; 120-second ESP32 pump safety timeout</span>
+      </div>
+
+      <div id="cmdFeedback" class="cmd-feedback" role="status" aria-live="polite"></div>
+
+      <div class="pump-grid">
+        <!-- System Control Card -->
+        <article class="glass-card pump-card">
+          <div class="pump-top">
+            <div>
+              <div class="pump-title">AquaDose System Control</div>
+              <div class="pump-pin">GET /api/system?state=start | stop</div>
+            </div>
+            <span id="sysBadge" class="pump-badge unknown">DISCONNECTED</span>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px;">
+            <span id="transferBadge" class="transfer-badge">WATER TRANSFER IDLE</span>
+            <span class="conn-ip-chip" id="selectedSensorChip">Selected Sensor: --</span>
+          </div>
+
+          <div class="countdown-row">
+            <span id="sysMessageLabel">System Message: --</span>
+          </div>
+
+          <div class="btn-row">
+            <button id="sysStartBtn" class="btn btn-on btn-lg" type="button">START SYSTEM</button>
+            <button id="sysStopBtn" class="btn btn-off btn-lg" type="button">STOP SYSTEM</button>
+          </div>
+
+          <div class="safety-note">START begins water transfer and live chamber measurement; STOP halts pump and measurement.</div>
+        </article>
+
+        <!-- Mini Water Pump Card -->
+        <article class="glass-card pump-card">
+          <div class="pump-top">
+            <div>
+              <div class="pump-title">Mini Water Pump</div>
+              <div class="pump-pin">GPIO 26 &middot; GET /api/pump?name=mini&amp;state=on|off</div>
+            </div>
+            <span id="miniBadge" class="pump-badge unknown">DISCONNECTED</span>
+          </div>
+
+          <div>
+            <div class="countdown-row">
+              <span id="miniModeLabel">Chamber 1 &rarr; Chamber 2 Transfer</span>
+              <span class="countdown-time" id="miniTimer">120s Max</span>
+            </div>
+            <div class="progress-track" style="margin-top:6px;">
+              <div id="miniBar" class="progress-bar"></div>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button id="miniOnBtn" class="btn btn-on btn-lg" type="button">PUMP ON</button>
+            <button id="miniOffBtn" class="btn btn-off btn-lg" type="button">PUMP OFF</button>
+          </div>
+
+          <div class="safety-note">ESP32 enforces a 120-second pump safety timeout and updates status automatically.</div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 2-Chamber Water Testing Process Visualization -->
+    <section aria-labelledby="sec-process">
+      <div class="section-header">
+        <h2 id="sec-process" class="section-title">Water Testing Process</h2>
+        <span class="section-subtitle">Chamber 1 sample transfer to Chamber 2 multi-sensor analysis &amp; 16x2 I2C LCD telemetry</span>
+      </div>
+
+      <div class="glass-card process-card">
+        <div id="schematicWrap" class="schematic-wrap">
+          <svg class="schematic-svg" viewBox="0 0 980 230" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="AquaDose two-chamber water testing process diagram">
+            <defs>
+              <linearGradient id="waterGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#00e5ff" stop-opacity="0.42"/>
+                <stop offset="100%" stop-color="#0284c7" stop-opacity="0.72"/>
+              </linearGradient>
+              <linearGradient id="boxGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#0c284d" stop-opacity="0.92"/>
+                <stop offset="100%" stop-color="#06162c" stop-opacity="0.92"/>
+              </linearGradient>
+            </defs>
+
+            <!-- Chamber 1: Water Sample -->
+            <rect x="14" y="64" width="96" height="104" rx="12" fill="url(#boxGrad)" stroke="#38bdf8" stroke-opacity="0.45"/>
+            <rect x="20" y="114" width="84" height="48" rx="6" fill="url(#waterGrad)"/>
+            <text x="62" y="88" fill="#f0f9ff" font-size="11" font-weight="700" text-anchor="middle">Chamber 1</text>
+            <text x="62" y="103" fill="#94b8d8" font-size="9.5" text-anchor="middle">Water Sample</text>
+
+            <!-- Intake Pipe -->
+            <path d="M110 115 H128" stroke="#0c365c" stroke-width="10" stroke-linecap="round"/>
+            <path class="pipe-flow" d="M110 115 H128" stroke="#38bdf8" stroke-width="4" stroke-linecap="round"/>
+
+            <!-- Mini Pump (GPIO 26) -->
+            <circle id="svgMiniRing" cx="155" cy="115" r="30" fill="url(#boxGrad)" stroke="#38bdf8" stroke-width="2"/>
+            <g class="pump-rotor">
+              <line x1="155" y1="95" x2="155" y2="135" stroke="#00e5ff" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="135" y1="115" x2="175" y2="115" stroke="#00e5ff" stroke-width="2.5" stroke-linecap="round"/>
+            </g>
+            <circle cx="155" cy="115" r="6" fill="#051326" stroke="#ffffff" stroke-width="2"/>
+            <text x="155" y="164" fill="#f0f9ff" font-size="11" font-weight="700" text-anchor="middle">Mini Pump</text>
+            <text id="svgPumpLabel" x="155" y="178" fill="#5d80a6" font-size="10" text-anchor="middle">OFFLINE</text>
+
+            <!-- Water Transfer Pipe -->
+            <path d="M186 115 H316" stroke="#0b3154" stroke-width="14" stroke-linecap="round"/>
+            <path class="pipe-flow" d="M186 115 H316" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+            <text x="251" y="98" fill="#94b8d8" font-size="10" font-weight="600" text-anchor="middle">Water Transfer</text>
+
+            <!-- Chamber 2: Sensor Chamber -->
+            <rect x="318" y="38" width="286" height="154" rx="16" fill="url(#boxGrad)" stroke="#00e5ff" stroke-opacity="0.45" stroke-width="1.6"/>
+            <g class="chamber-wave">
+              <path d="M324 114 Q365 104 405 114 T485 114 T598 114 L598 184 Q598 188 594 188 L328 188 Q324 188 324 184 Z" fill="url(#waterGrad)"/>
+            </g>
+            <text x="461" y="58" fill="#f0f9ff" font-size="12" font-weight="700" text-anchor="middle">Chamber 2 (3 Water-Quality Sensors)</text>
+
+            <!-- Probe boxes -->
+            <rect id="svgPhBox" x="346" y="72" width="68" height="92" rx="9" fill="rgba(4,16,34,0.84)" stroke="#5d80a6"/>
+            <text x="380" y="92" fill="#00e5ff" font-size="11" font-weight="700" text-anchor="middle">pH</text>
+            <text x="380" y="108" fill="#bae6fd" font-size="9.5" text-anchor="middle">ADS1115 A0</text>
+            <text id="svgPhStat" x="380" y="128" fill="#94b8d8" font-size="9.5" font-family="monospace" text-anchor="middle">--</text>
+
+            <rect id="svgTurbBox" x="427" y="72" width="70" height="92" rx="9" fill="rgba(4,16,34,0.84)" stroke="#5d80a6"/>
+            <text x="462" y="92" fill="#38bdf8" font-size="11" font-weight="700" text-anchor="middle">Turbidity</text>
+            <text x="462" y="108" fill="#bae6fd" font-size="9.5" text-anchor="middle">ADS1115 A3</text>
+            <text id="svgTurbStat" x="462" y="128" fill="#94b8d8" font-size="9.5" font-family="monospace" text-anchor="middle">--</text>
+
+            <rect id="svgTempBox" x="510" y="72" width="74" height="92" rx="9" fill="rgba(4,16,34,0.84)" stroke="#5d80a6"/>
+            <text x="547" y="92" fill="#2dd4bf" font-size="11" font-weight="700" text-anchor="middle">Temp</text>
+            <text x="547" y="108" fill="#bae6fd" font-size="9.5" text-anchor="middle">GPIO 4</text>
+            <text id="svgTempStat" x="547" y="128" fill="#94b8d8" font-size="9.5" font-family="monospace" text-anchor="middle">--</text>
+
+            <!-- ESP32 Collection Link -->
+            <path class="telemetry-pulse" d="M604 115 H682" stroke="#2dd4bf" stroke-width="3" stroke-linecap="round"/>
+            <text x="643" y="103" fill="#94b8d8" font-size="9.5" text-anchor="middle">Measure</text>
+
+            <!-- ESP32 Node + 16x2 I2C LCD -->
+            <rect id="svgEspBox" x="684" y="60" width="128" height="110" rx="14" fill="url(#boxGrad)" stroke="#5d80a6" stroke-width="1.8"/>
+            <text x="748" y="88" fill="#ffffff" font-size="12" font-weight="700" text-anchor="middle">ESP32 DevKit</text>
+            <text id="svgEspIp" x="748" y="106" fill="#00e5ff" font-size="10" font-family="monospace" text-anchor="middle">No IP Set</text>
+            <text id="svgEspStat" x="748" y="124" fill="#fda4af" font-size="10" font-family="monospace" text-anchor="middle">OFFLINE</text>
+            <text x="748" y="146" fill="#94b8d8" font-size="9.5" text-anchor="middle">+ 16x2 I2C LCD</text>
+
+            <!-- Wi-Fi Link -->
+            <path class="telemetry-pulse" d="M812 115 H866" stroke="#00e5ff" stroke-width="3" stroke-linecap="round"/>
+
+            <!-- Dashboard Clarity Update -->
+            <rect id="svgUiBox" x="868" y="72" width="96" height="86" rx="12" fill="url(#boxGrad)" stroke="#5d80a6"/>
+            <text x="916" y="101" fill="#ffffff" font-size="11" font-weight="700" text-anchor="middle">Dashboard</text>
+            <text id="svgClarityStat" x="916" y="122" fill="#94b8d8" font-size="9.5" font-family="monospace" text-anchor="middle">NOT MEASURING</text>
+          </svg>
+        </div>
+
+        <div class="steps-grid">
+          <div id="step1" class="step-item">
+            <span class="step-num">1</span>
+            <div class="step-text">
+              <h3>Chamber 1 Sample Ready</h3>
+              <p>Chamber 1 holds the water sample ready for automated transfer.</p>
+              <div class="step-status" id="step1Stat">Standby</div>
+            </div>
+          </div>
+          <div id="step2" class="step-item">
+            <span class="step-num">2</span>
+            <div class="step-text">
+              <h3>Mini Pump Transfers Water</h3>
+              <p>START SYSTEM switches ON GPIO 26 pump to transfer water to Chamber 2.</p>
+              <div class="step-status" id="step2Stat">Pump OFF</div>
+            </div>
+          </div>
+          <div id="step3" class="step-item">
+            <span class="step-num">3</span>
+            <div class="step-text">
+              <h3>Chamber 2 Sensors Measure</h3>
+              <p>ADS1115 (A0 pH, A3 Turbidity) and DS18B20 (GPIO 4) read the sample.</p>
+              <div class="step-status" id="step3Stat">Not Measuring</div>
+            </div>
+          </div>
+          <div id="step4" class="step-item">
+            <span class="step-num">4</span>
+            <div class="step-text">
+              <h3>ESP32 &amp; 16x2 I2C LCD</h3>
+              <p>ESP32 updates local 16x2 LCD and enforces the 120s pump safety limit.</p>
+              <div class="step-status" id="step4Stat">Offline</div>
+            </div>
+          </div>
+          <div id="step5" class="step-item">
+            <span class="step-num">5</span>
+            <div class="step-text">
+              <h3>Live Dashboard Sync</h3>
+              <p>Dashboard polls <code>/api/status</code> and updates cards and trend graphs.</p>
+              <div class="step-status" id="step5Stat">Not connected</div>
+            </div>
+          </div>
+          <div id="step6" class="step-item">
+            <span class="step-num">6</span>
+            <div class="step-text">
+              <h3>STOP SYSTEM Halts Cycle</h3>
+              <p>STOP SYSTEM turns pump OFF and sets sensor cards to Not Measuring.</p>
+              <div class="step-status" id="step6Stat">Waiting for backend</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Hardware Footer -->
+    <footer class="glass-card footer-card">
+      <div><strong>AquaDose Hardware Mapping</strong> &mdash; ESP32 DevKit V1</div>
+      <div class="pin-chips">
+        <span class="pin-chip">ADS1115 A0: pH</span>
+        <span class="pin-chip">ADS1115 A3: Turbidity</span>
+        <span class="pin-chip">DS18B20: GPIO 4</span>
+        <span class="pin-chip">Mini Pump: GPIO 26</span>
+        <span class="pin-chip">16x2 I2C LCD</span>
+      </div>
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* =======================================================================
+         1. CONFIGURABLE BACKEND & TURBIDITY THRESHOLD SETTINGS
+         ======================================================================= */
+      const CONNECTION_CONFIG = {
+        DEFAULT_ESP32_IP: "10.95.67.57",
+        POLL_INTERVAL_MS: 2000,
+        REQUEST_TIMEOUT_MS: 2200,
+        MAX_HISTORY_POINTS: 50,
+        MAX_PUMP_TIMEOUT_SEC: 120
+      };
+
+      const STORAGE_KEYS = {
+        IP: "aquadose_esp32_ip",
+        SAVE_IP: "aquadose_save_ip"
+      };
+
+      // Adjustable experimental turbidity clarity threshold (NOT calibrated for NTU):
+      //   >= 1.30 V => CLEARER WATER
+      //   <  1.30 V => MORE TURBID WATER
+      const TURBIDITY_CONFIG = {
+        CLEAR_THRESHOLD_VOLTS: 1.30,
+        COMPARISON_DIRECTION: "gte"
+      };
+
+      /* =======================================================================
+         2. APPLICATION STATE (ZERO HARDCODED IP OR FAKE READINGS)
+         ======================================================================= */
+      const state = {
+        activeIp: "",
+        baseUrl: "",
+        isSameOriginMode: false,
+        shouldPoll: false,
+        pollTimerId: null,
+        connectionPhase: "disconnected", // "disconnected" | "connecting" | "connected"
+        connected: false,
+        retryCount: 0,
+        lastSuccessDate: null,
+        commandInFlight: false,
+        systemRunning: null,
+        pumpRunning: false,
+        systemMessage: null,
+        selectedSensor: null,
+        history: {
+          ph: [],
+          turb: [],
+          temp: []
+        },
+        pumps: {
+          mini: { confirmedRunning: false, known: false, localStartMs: 0, durationMs: 120000, remainingMs: 0, syncedAt: 0 }
+        }
+      };
+
+      /* =======================================================================
+         3. DOM REFERENCES
+         ======================================================================= */
+      const el = {
+        connPill: document.getElementById("connPill"),
+        connText: document.getElementById("connText"),
+        apiTargetPill: document.getElementById("apiTargetPill"),
+        lastUpdatePill: document.getElementById("lastUpdatePill"),
+
+        // Dynamic connection settings
+        connForm: document.getElementById("connForm"),
+        espIpInput: document.getElementById("espIpInput"),
+        connectBtn: document.getElementById("connectBtn"),
+        disconnectBtn: document.getElementById("disconnectBtn"),
+        saveIpChk: document.getElementById("saveIpChk"),
+        connectedIpChip: document.getElementById("connectedIpChip"),
+
+        diagAlert: document.getElementById("diagAlert"),
+        diagAlertText: document.getElementById("diagAlertText"),
+        retryCounterPill: document.getElementById("retryCounterPill"),
+        diagApiStatus: document.getElementById("diagApiStatus"),
+        diagConnMethod: document.getElementById("diagConnMethod"),
+        diagLastSync: document.getElementById("diagLastSync"),
+        diagSensors: document.getElementById("diagSensors"),
+        diagPumps: document.getElementById("diagPumps"),
+
+        // Turbidity Hero
+        turbidityHero: document.getElementById("turbidityHero"),
+        fluidStopTop: document.getElementById("fluidStopTop"),
+        fluidStopBot: document.getElementById("fluidStopBot"),
+        cloudyParticles: document.getElementById("cloudyParticles"),
+        beakerCaption: document.getElementById("beakerCaption"),
+        clarityBadge: document.getElementById("clarityBadge"),
+        heroTurbVoltage: document.getElementById("heroTurbVoltage"),
+        thresholdRefChip: document.getElementById("thresholdRefChip"),
+
+        // Sensor Cards
+        phCard: document.getElementById("phCard"),
+        phStaleBadge: document.getElementById("phStaleBadge"),
+        phStatus: document.getElementById("phStatus"),
+        phVal: document.getElementById("phVal"),
+        phMeta: document.getElementById("phMeta"),
+        phReadState: document.getElementById("phReadState"),
+        phError: document.getElementById("phError"),
+        phMarker: document.getElementById("phMarker"),
+
+        turbCard: document.getElementById("turbCard"),
+        turbStaleBadge: document.getElementById("turbStaleBadge"),
+        turbStatus: document.getElementById("turbStatus"),
+        turbVal: document.getElementById("turbVal"),
+        turbMeta: document.getElementById("turbMeta"),
+        turbClarityMini: document.getElementById("turbClarityMini"),
+        turbError: document.getElementById("turbError"),
+        turbFill: document.getElementById("turbFill"),
+
+        tempCard: document.getElementById("tempCard"),
+        tempStaleBadge: document.getElementById("tempStaleBadge"),
+        tempStatus: document.getElementById("tempStatus"),
+        tempVal: document.getElementById("tempVal"),
+        tempMeta: document.getElementById("tempMeta"),
+        tempError: document.getElementById("tempError"),
+        tempFill: document.getElementById("tempFill"),
+
+        // System & Mini Pump
+        cmdFeedback: document.getElementById("cmdFeedback"),
+        sysBadge: document.getElementById("sysBadge"),
+        transferBadge: document.getElementById("transferBadge"),
+        sysMessageLabel: document.getElementById("sysMessageLabel"),
+        selectedSensorChip: document.getElementById("selectedSensorChip"),
+        sysStartBtn: document.getElementById("sysStartBtn"),
+        sysStopBtn: document.getElementById("sysStopBtn"),
+
+        miniBadge: document.getElementById("miniBadge"),
+        miniModeLabel: document.getElementById("miniModeLabel"),
+        miniTimer: document.getElementById("miniTimer"),
+        miniBar: document.getElementById("miniBar"),
+        miniOnBtn: document.getElementById("miniOnBtn"),
+        miniOffBtn: document.getElementById("miniOffBtn"),
+
+        // Process Animation
+        schematicWrap: document.getElementById("schematicWrap"),
+        svgMiniRing: document.getElementById("svgMiniRing"),
+        svgPumpLabel: document.getElementById("svgPumpLabel"),
+        svgPhBox: document.getElementById("svgPhBox"),
+        svgPhStat: document.getElementById("svgPhStat"),
+        svgTurbBox: document.getElementById("svgTurbBox"),
+        svgTurbStat: document.getElementById("svgTurbStat"),
+        svgTempBox: document.getElementById("svgTempBox"),
+        svgTempStat: document.getElementById("svgTempStat"),
+        svgEspBox: document.getElementById("svgEspBox"),
+        svgEspIp: document.getElementById("svgEspIp"),
+        svgEspStat: document.getElementById("svgEspStat"),
+        svgUiBox: document.getElementById("svgUiBox"),
+        svgClarityStat: document.getElementById("svgClarityStat"),
+        step1: document.getElementById("step1"),
+        step2: document.getElementById("step2"),
+        step3: document.getElementById("step3"),
+        step4: document.getElementById("step4"),
+        step5: document.getElementById("step5"),
+        step6: document.getElementById("step6"),
+        step1Stat: document.getElementById("step1Stat"),
+        step2Stat: document.getElementById("step2Stat"),
+        step3Stat: document.getElementById("step3Stat"),
+        step4Stat: document.getElementById("step4Stat"),
+        step5Stat: document.getElementById("step5Stat"),
+        step6Stat: document.getElementById("step6Stat")
+      };
+
+      /* =======================================================================
+         4. HELPERS
+         ======================================================================= */
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function isFiniteNum(v) {
+        return typeof v === "number" && Number.isFinite(v);
+      }
+
+      function formatTime(date) {
+        if (!date) return "--";
+        return date.toLocaleTimeString([], { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      }
+
+      function formatSelectedSensor(val) {
+        if (val === null || val === undefined || val === "") return "--";
+        if (val === 0 || val === "0") return "0 (pH Sensor)";
+        if (val === 1 || val === "1") return "1 (Turbidity Sensor)";
+        if (val === 2 || val === "2") return "2 (Temperature Sensor)";
+        return String(val);
+      }
+
+      function evaluateTurbidityClarity(voltage, connected, systemActive = true) {
+        if (!systemActive) {
+          return { key: "unavailable", label: "NOT MEASURING" };
+        }
+        if (!connected || !isFiniteNum(voltage)) {
+          return { key: "unavailable", label: "TURBIDITY SENSOR ERROR" };
+        }
+        const isClearer = TURBIDITY_CONFIG.COMPARISON_DIRECTION === "lte"
+          ? voltage <= TURBIDITY_CONFIG.CLEAR_THRESHOLD_VOLTS
+          : voltage >= TURBIDITY_CONFIG.CLEAR_THRESHOLD_VOLTS;
+
+        return isClearer
+          ? { key: "clean", label: "CLEARER WATER" }
+          : { key: "cloudy", label: "MORE TURBID WATER" };
+      }
+
+      function showCommandFeedback(type, message) {
+        el.cmdFeedback.className = `cmd-feedback visible ${type}`;
+        el.cmdFeedback.textContent = message;
+      }
+
+      function setButtonsBusy(busy) {
+        state.commandInFlight = busy;
+        [
+          el.sysStartBtn,
+          el.sysStopBtn,
+          el.miniOnBtn,
+          el.miniOffBtn
+        ].forEach((b) => {
+          b.disabled = busy;
+        });
+      }
+
+      /* =======================================================================
+         5. CANVAS LINE CHARTS (50 VALID SAMPLES, NO FAKE DATA)
+         ======================================================================= */
+      class LiveChart {
+        constructor(canvasId, tooltipId, options) {
+          this.canvas = document.getElementById(canvasId);
+          this.tooltip = document.getElementById(tooltipId);
+          this.ctx = this.canvas.getContext("2d");
+          this.opts = Object.assign({
+            stroke: "#00e5ff",
+            fillTop: "rgba(0, 229, 255, 0.28)",
+            fillBottom: "rgba(0, 229, 255, 0.01)",
+            minY: 0,
+            maxY: 14,
+            decimals: 2,
+            unit: ""
+          }, options);
+          this.data = [];
+          this.hoverIndex = -1;
+          this.points = [];
+
+          this.canvas.addEventListener("mousemove", (e) => this.handleHover(e));
+          this.canvas.addEventListener("mouseleave", () => {
+            this.hoverIndex = -1;
+            this.tooltip.style.opacity = "0";
+            this.draw();
+          });
+          window.addEventListener("resize", () => this.draw());
+        }
+
+        setData(series) {
+          this.data = series;
+          this.draw();
+        }
+
+        handleHover(e) {
+          if (!this.points.length) return;
+          const rect = this.canvas.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          let bestIdx = -1;
+          let bestDist = 18;
+          for (let i = 0; i < this.points.length; i++) {
+            const p = this.points[i];
+            if (!p) continue;
+            const d = Math.abs(p.x - mx);
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = i;
+            }
+          }
+          if (bestIdx !== -1) {
+            this.hoverIndex = bestIdx;
+            const item = this.data[bestIdx];
+            const pt = this.points[bestIdx];
+            this.tooltip.textContent = `${item.v.toFixed(this.opts.decimals)}${this.opts.unit} @ ${item.t}`;
+            this.tooltip.style.left = `${clamp(pt.x - 36, 6, rect.width - 125)}px`;
+            this.tooltip.style.top = `${clamp(pt.y - 30, 6, rect.height - 28)}px`;
+            this.tooltip.style.opacity = "1";
+          } else {
+            this.hoverIndex = -1;
+            this.tooltip.style.opacity = "0";
+          }
+          this.draw();
+        }
+
+        draw() {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = this.canvas.clientWidth;
+          const h = this.canvas.clientHeight;
+          if (!w || !h) return;
+
+          if (this.canvas.width !== Math.round(w * dpr) || this.canvas.height !== Math.round(h * dpr)) {
+            this.canvas.width = Math.round(w * dpr);
+            this.canvas.height = Math.round(h * dpr);
+          }
+
+          const ctx = this.ctx;
+          ctx.save();
+          ctx.scale(dpr, dpr);
+          ctx.clearRect(0, 0, w, h);
+
+          const padL = 38;
+          const padR = 12;
+          const padT = 12;
+          const padB = 20;
+          const plotW = w - padL - padR;
+          const plotH = h - padT - padB;
+
+          let minY = this.opts.minY;
+          let maxY = this.opts.maxY;
+          if (this.data.length) {
+            const vals = this.data.map(d => d.v);
+            const dMin = Math.min(...vals);
+            const dMax = Math.max(...vals);
+            if (dMin < minY) minY = Math.floor(dMin * 10) / 10;
+            if (dMax > maxY) maxY = Math.ceil(dMax * 10) / 10;
+          }
+          if (maxY <= minY) maxY = minY + 1;
+
+          ctx.font = "10px ui-monospace, Menlo, Consolas, monospace";
+          ctx.textBaseline = "middle";
+          const ticks = 4;
+          for (let i = 0; i <= ticks; i++) {
+            const frac = i / ticks;
+            const y = padT + plotH * (1 - frac);
+            const labelVal = minY + (maxY - minY) * frac;
+
+            ctx.strokeStyle = "rgba(148, 184, 216, 0.12)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(padL, y);
+            ctx.lineTo(w - padR, y);
+            ctx.stroke();
+
+            ctx.fillStyle = "rgba(148, 184, 216, 0.7)";
+            ctx.textAlign = "right";
+            ctx.fillText(labelVal.toFixed(1), padL - 6, y);
+          }
+
+          if (!this.data.length) {
+            ctx.fillStyle = "rgba(148, 184, 216, 0.5)";
+            ctx.font = "11px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("Waiting for valid ESP32 readings...", padL + plotW / 2, padT + plotH / 2);
+            this.points = [];
+            ctx.restore();
+            return;
+          }
+
+          const count = this.data.length;
+          const stepX = count > 1 ? plotW / (count - 1) : plotW;
+          this.points = this.data.map((item, i) => {
+            const x = count === 1 ? padL + plotW / 2 : padL + i * stepX;
+            const norm = clamp((item.v - minY) / (maxY - minY), 0, 1);
+            const y = padT + plotH * (1 - norm);
+            return { x, y };
+          });
+
+          if (this.points.length > 1) {
+            const grad = ctx.createLinearGradient(0, padT, 0, padT + plotH);
+            grad.addColorStop(0, this.opts.fillTop);
+            grad.addColorStop(1, this.opts.fillBottom);
+
+            ctx.beginPath();
+            ctx.moveTo(this.points[0].x, padT + plotH);
+            for (const p of this.points) ctx.lineTo(p.x, p.y);
+            ctx.lineTo(this.points[this.points.length - 1].x, padT + plotH);
+            ctx.closePath();
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(this.points[0].x, this.points[0].y);
+            for (let i = 1; i < this.points.length; i++) ctx.lineTo(this.points[i].x, this.points[i].y);
+            ctx.strokeStyle = this.opts.stroke;
+            ctx.lineWidth = 2.2;
+            ctx.lineJoin = "round";
+            ctx.lineCap = "round";
+            ctx.stroke();
+          }
+
+          const lastPt = this.points[this.points.length - 1];
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.arc(lastPt.x, lastPt.y, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = this.opts.stroke;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          if (this.hoverIndex >= 0 && this.points[this.hoverIndex]) {
+            const hp = this.points[this.hoverIndex];
+            ctx.strokeStyle = "rgba(255,255,255,0.35)";
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(hp.x, padT);
+            ctx.lineTo(hp.x, padT + plotH);
+            ctx.stroke();
+
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(hp.x, hp.y, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          ctx.fillStyle = "rgba(148, 184, 216, 0.65)";
+          ctx.font = "9.5px ui-monospace, Menlo, Consolas, monospace";
+          ctx.textBaseline = "bottom";
+          ctx.textAlign = "left";
+          ctx.fillText(this.data[0].t, padL, h - 3);
+          if (count > 1) {
+            ctx.textAlign = "right";
+            ctx.fillText(`${this.data[count - 1].t} (${count}/${CONNECTION_CONFIG.MAX_HISTORY_POINTS})`, w - padR, h - 3);
+          }
+
+          ctx.restore();
+        }
+      }
+
+      const phChart = new LiveChart("phChart", "phTip", {
+        stroke: "#00e5ff",
+        fillTop: "rgba(0, 229, 255, 0.30)",
+        fillBottom: "rgba(0, 229, 255, 0.01)",
+        minY: 0,
+        maxY: 14,
+        decimals: 2,
+        unit: " pH"
+      });
+
+      const turbChart = new LiveChart("turbChart", "turbTip", {
+        stroke: "#38bdf8",
+        fillTop: "rgba(56, 189, 248, 0.28)",
+        fillBottom: "rgba(56, 189, 248, 0.01)",
+        minY: 0,
+        maxY: 3.3,
+        decimals: 3,
+        unit: " V"
+      });
+
+      const tempChart = new LiveChart("tempChart", "tempTip", {
+        stroke: "#2dd4bf",
+        fillTop: "rgba(45, 212, 191, 0.28)",
+        fillBottom: "rgba(45, 212, 191, 0.01)",
+        minY: 10,
+        maxY: 45,
+        decimals: 2,
+        unit: " °C"
+      });
+
+      /* =======================================================================
+         6. NORMALIZE BACKEND PAYLOAD (EXACT ESP32 JSON STRUCTURE)
+         ======================================================================= */
+      function normalizeBackendPayload(raw) {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+          throw new Error("Invalid JSON response from ESP32");
+        }
+
+        const phVal = isFiniteNum(raw.phValue) ? raw.phValue : (isFiniteNum(raw.ph) ? raw.ph : null);
+        const phVolt = isFiniteNum(raw.phVoltage) ? raw.phVoltage : null;
+        const phConn = raw.phConnected !== undefined ? Boolean(raw.phConnected)
+          : (raw.phAvailable !== undefined ? Boolean(raw.phAvailable) : false);
+
+        const tempC = isFiniteNum(raw.temperature) ? raw.temperature
+          : (isFiniteNum(raw.temperatureC) ? raw.temperatureC : null);
+        const tempConn = raw.temperatureConnected !== undefined ? Boolean(raw.temperatureConnected)
+          : (raw.tempAvailable !== undefined ? Boolean(raw.tempAvailable) : false);
+
+        const turbVolt = isFiniteNum(raw.turbidityVoltage) ? raw.turbidityVoltage : null;
+        const turbConn = raw.turbidityConnected !== undefined ? Boolean(raw.turbidityConnected)
+          : (raw.turbidityAvailable !== undefined ? Boolean(raw.turbidityAvailable) : false);
+
+        const sysRunning = raw.systemRunning !== undefined ? Boolean(raw.systemRunning) : false;
+        const pumpRun = raw.pumpRunning !== undefined ? Boolean(raw.pumpRunning) : Boolean(raw.miniRunning);
+        const sysMsg = typeof raw.systemMessage === "string" && raw.systemMessage.trim()
+          ? raw.systemMessage.trim()
+          : (sysRunning ? "RUNNING" : "STOPPED");
+
+        let selSensor = null;
+        if (raw.selectedSensor !== undefined && raw.selectedSensor !== null) {
+          selSensor = raw.selectedSensor;
+        }
+
+        return {
+          systemRunning: sysRunning,
+          pumpRunning: pumpRun,
+          systemMessage: sysMsg,
+          phVoltage: phVolt,
+          phValue: phVal,
+          phConnected: phConn,
+          temperature: tempC,
+          temperatureConnected: tempConn,
+          turbidityVoltage: turbVolt,
+          turbidityConnected: turbConn,
+          selectedSensor: selSensor
+        };
+      }
+
+      /* =======================================================================
+         7. DYNAMIC IP VALIDATION, STORAGE & UI RENDERING
+         ======================================================================= */
+      function isHostedDirectlyOnEsp32(candidateHostPort) {
+        if (window.location.protocol !== "http:") return false;
+        const host = window.location.hostname;
+        if (!host || host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0") return false;
+        if (host.endsWith(".github.io")) return false;
+        return !candidateHostPort || window.location.host === candidateHostPort;
+      }
+
+      function validateAndNormalizeIp(rawInput) {
+        const cleaned = String(rawInput || "")
+          .trim()
+          .replace(/^https?:\/\//i, "")
+          .replace(/\/.*$/, "");
+
+        if (!cleaned) {
+          return { ok: false, error: "Please enter the ESP32 IP address from Serial Monitor (e.g. 192.168.43.120)." };
+        }
+
+        const ipv4Match = cleaned.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?::(\d{1,5}))?$/);
+        if (ipv4Match) {
+          const octets = [ipv4Match[1], ipv4Match[2], ipv4Match[3], ipv4Match[4]].map(Number);
+          if (octets.some((n) => n < 0 || n > 255)) {
+            return { ok: false, error: `Invalid IPv4 address "${cleaned}". Each octet must be 0–255.` };
+          }
+          if (ipv4Match[5] !== undefined) {
+            const port = Number(ipv4Match[5]);
+            if (port < 1 || port > 65535) {
+              return { ok: false, error: `Invalid port "${ipv4Match[5]}". Must be 1–65535.` };
+            }
+          }
+          const sameOrigin = isHostedDirectlyOnEsp32(cleaned);
+          return {
+            ok: true,
+            hostPort: cleaned,
+            sameOrigin,
+            baseUrl: sameOrigin ? "" : `http://${cleaned}`,
+            displayBase: `http://${cleaned}`
+          };
+        }
+
+        const hostMatch = cleaned.match(/^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*(?::(\d{1,5}))?$/);
+        if (hostMatch) {
+          if (hostMatch[1] !== undefined) {
+            const port = Number(hostMatch[1]);
+            if (port < 1 || port > 65535) {
+              return { ok: false, error: `Invalid port "${hostMatch[1]}".` };
+            }
+          }
+          const sameOrigin = isHostedDirectlyOnEsp32(cleaned);
+          return {
+            ok: true,
+            hostPort: cleaned,
+            sameOrigin,
+            baseUrl: sameOrigin ? "" : `http://${cleaned}`,
+            displayBase: `http://${cleaned}`
+          };
+        }
+
+        return { ok: false, error: `Invalid ESP32 IP or hostname "${cleaned}". Example: 192.168.43.120` };
+      }
+
+      function setConnectionVisual(phase, label) {
+        state.connectionPhase = phase;
+        el.connPill.classList.remove("pill--connected", "pill--disconnected", "pill--connecting");
+        if (phase === "connected") el.connPill.classList.add("pill--connected");
+        else if (phase === "connecting") el.connPill.classList.add("pill--connecting");
+        else el.connPill.classList.add("pill--disconnected");
+        el.connText.textContent = label;
+      }
+
+      function updateConnectedIpDisplays() {
+        if (state.activeIp && state.connected) {
+          el.apiTargetPill.textContent = `Connected IP: ${state.activeIp}`;
+          el.connectedIpChip.textContent = `ESP32 Status: Connected (${state.activeIp})`;
+          el.diagConnMethod.textContent = state.isSameOriginMode
+            ? `ESP32 Same-Origin (Relative /api/*)`
+            : `External Origin -> ${state.baseUrl}/api/*`;
+          el.svgEspIp.textContent = state.activeIp;
+        } else if (state.activeIp) {
+          el.apiTargetPill.textContent = `Target IP: ${state.activeIp}`;
+          el.connectedIpChip.textContent = state.connectionPhase === "connecting"
+            ? `ESP32 Status: Connecting (${state.activeIp})...`
+            : `ESP32 Status: Disconnected (${state.activeIp})`;
+          el.diagConnMethod.textContent = state.isSameOriginMode
+            ? `ESP32 Same-Origin (Relative /api/*)`
+            : `External Origin -> ${state.baseUrl}/api/*`;
+          el.svgEspIp.textContent = state.activeIp;
+        } else {
+          el.apiTargetPill.textContent = "Connected IP: None";
+          el.connectedIpChip.textContent = "ESP32 Status: Disconnected";
+          el.diagConnMethod.textContent = "Not set";
+          el.svgEspIp.textContent = "No IP Set";
+        }
+      }
+
+      function pushValidHistory(arr, value, timeStr) {
+        if (!isFiniteNum(value)) return;
+        arr.push({ v: value, t: timeStr });
+        if (arr.length > CONNECTION_CONFIG.MAX_HISTORY_POINTS) arr.shift();
+      }
+
+      function renderTurbidityHero(voltage, connected, systemActive) {
+        const clarity = evaluateTurbidityClarity(voltage, connected, systemActive);
+
+        el.turbidityHero.classList.remove("state-clean", "state-cloudy", "state-unavailable");
+        el.turbidityHero.classList.add(`state-${clarity.key}`);
+
+        el.clarityBadge.className = `clarity-badge ${clarity.key}`;
+        el.clarityBadge.textContent = clarity.label;
+        el.turbClarityMini.innerHTML = `Experimental Clarity: <strong>${clarity.label}</strong>`;
+
+        if (systemActive && connected && isFiniteNum(voltage)) {
+          el.heroTurbVoltage.innerHTML = `${voltage.toFixed(3)} <span class="sensor-unit">V</span>`;
+        } else {
+          el.heroTurbVoltage.innerHTML = `-- <span class="sensor-unit">V</span>`;
+        }
+
+        if (clarity.key === "clean") {
+          el.fluidStopTop.setAttribute("stop-color", "#00e5ff");
+          el.fluidStopTop.setAttribute("stop-opacity", "0.35");
+          el.fluidStopBot.setAttribute("stop-color", "#0284c7");
+          el.fluidStopBot.setAttribute("stop-opacity", "0.62");
+          el.cloudyParticles.setAttribute("opacity", "0");
+          el.beakerCaption.textContent = "CLEARER WATER";
+        } else if (clarity.key === "cloudy") {
+          el.fluidStopTop.setAttribute("stop-color", "#f59e0b");
+          el.fluidStopTop.setAttribute("stop-opacity", "0.48");
+          el.fluidStopBot.setAttribute("stop-color", "#78350f");
+          el.fluidStopBot.setAttribute("stop-opacity", "0.78");
+          el.cloudyParticles.setAttribute("opacity", "1");
+          el.beakerCaption.textContent = "MORE TURBID WATER";
+        } else {
+          el.fluidStopTop.setAttribute("stop-color", "#64748b");
+          el.fluidStopTop.setAttribute("stop-opacity", "0.24");
+          el.fluidStopBot.setAttribute("stop-color", "#334155");
+          el.fluidStopBot.setAttribute("stop-opacity", "0.48");
+          el.cloudyParticles.setAttribute("opacity", "0");
+          el.beakerCaption.textContent = !state.connected
+            ? "Disconnected"
+            : (!systemActive ? "Not Measuring" : "Sensor Error");
+        }
+
+        return clarity;
+      }
+
+      function renderSystemStatus(data) {
+        if (!data || !state.connected) {
+          state.systemRunning = null;
+          state.pumpRunning = false;
+          state.systemMessage = null;
+          state.selectedSensor = null;
+          el.sysBadge.textContent = "DISCONNECTED";
+          el.sysBadge.className = "pump-badge unknown";
+          el.transferBadge.textContent = "WATER TRANSFER IDLE";
+          el.transferBadge.classList.remove("active");
+          el.sysMessageLabel.textContent = "System Message: --";
+          el.selectedSensorChip.textContent = "Selected Sensor: --";
+          return;
+        }
+
+        state.systemRunning = data.systemRunning;
+        state.pumpRunning = data.pumpRunning;
+        state.systemMessage = data.systemMessage;
+        state.selectedSensor = data.selectedSensor;
+
+        if (data.systemRunning) {
+          el.sysBadge.textContent = "SYSTEM RUNNING";
+          el.sysBadge.className = "pump-badge running";
+        } else {
+          el.sysBadge.textContent = "SYSTEM STOPPED";
+          el.sysBadge.className = "pump-badge";
+        }
+
+        if (data.pumpRunning) {
+          el.transferBadge.textContent = "WATER TRANSFER ACTIVE";
+          el.transferBadge.classList.add("active");
+        } else {
+          el.transferBadge.textContent = "WATER TRANSFER IDLE";
+          el.transferBadge.classList.remove("active");
+        }
+
+        el.sysMessageLabel.textContent = `System Message: ${data.systemMessage || "--"}`;
+        el.selectedSensorChip.textContent = `Selected Sensor: ${formatSelectedSensor(data.selectedSensor)}`;
+      }
+
+      function setSensorsNotMeasuring(statusLabel, noteText) {
+        el.phVal.innerHTML = `--<span class="sensor-unit">pH</span>`;
+        el.phMeta.textContent = "Voltage: -- V";
+        el.phStatus.textContent = statusLabel;
+        el.phStatus.className = "sensor-state";
+        el.phReadState.textContent = noteText;
+        el.phMarker.classList.remove("active");
+        el.phStaleBadge.style.display = "inline-block";
+        el.phError.classList.remove("visible");
+
+        el.turbVal.innerHTML = `--<span class="sensor-unit">V</span>`;
+        el.turbStatus.textContent = statusLabel;
+        el.turbStatus.className = "sensor-state";
+        el.turbFill.style.width = "0%";
+        el.turbStaleBadge.style.display = "inline-block";
+        el.turbError.classList.remove("visible");
+
+        el.tempVal.innerHTML = `--<span class="sensor-unit">&deg;C</span>`;
+        el.tempMeta.textContent = "-- °F";
+        el.tempStatus.textContent = statusLabel;
+        el.tempStatus.className = "sensor-state";
+        el.tempFill.style.width = "0%";
+        el.tempStaleBadge.style.display = "inline-block";
+        el.tempError.classList.remove("visible");
+      }
+
+      function renderLivePayload(data, timeStr, latencyMs) {
+        state.connected = true;
+        state.retryCount = 0;
+        state.lastSuccessDate = new Date();
+
+        setConnectionVisual("connected", "ESP32 CONNECTED");
+        updateConnectedIpDisplays();
+        el.lastUpdatePill.textContent = `Last Update: ${timeStr}`;
+
+        el.diagAlert.classList.remove("visible");
+        el.diagApiStatus.textContent = `Connected · HTTP 200 (${latencyMs} ms)`;
+        el.diagApiStatus.className = "diag-v ok";
+        el.diagLastSync.textContent = `${timeStr}`;
+        el.diagLastSync.className = "diag-v ok";
+        el.diagSensors.textContent =
+          `System: ${data.systemRunning ? "RUNNING" : "STOPPED"} · Pump: ${data.pumpRunning ? "MINI PUMP ON" : "MINI PUMP OFF"}`;
+        el.diagSensors.className = data.systemRunning ? "diag-v ok" : "diag-v warn";
+        el.diagPumps.textContent = formatSelectedSensor(data.selectedSensor);
+        el.diagPumps.className = "diag-v ok";
+
+        let clarity;
+        if (!data.systemRunning) {
+          // System is STOPPED: stop showing old readings as live measurements
+          setSensorsNotMeasuring("Not Measuring", "Not Measuring (System Stopped)");
+          clarity = renderTurbidityHero(null, false, false);
+        } else {
+          // System is RUNNING: display real live sensor telemetry and append trend history
+          el.phStaleBadge.style.display = "none";
+          el.turbStaleBadge.style.display = "none";
+          el.tempStaleBadge.style.display = "none";
+
+          // --- pH Sensor (ADS1115 A0) ---
+          if (data.phConnected && isFiniteNum(data.phValue)) {
+            el.phVal.innerHTML = `${data.phValue.toFixed(2)}<span class="sensor-unit">pH</span>`;
+            el.phMeta.textContent = isFiniteNum(data.phVoltage) ? `Voltage: ${data.phVoltage.toFixed(3)} V` : "Voltage: -- V";
+            el.phStatus.textContent = "Connected";
+            el.phStatus.className = "sensor-state ok";
+            el.phReadState.textContent = "Measuring Live";
+            el.phError.classList.remove("visible");
+            el.phMarker.classList.add("active");
+            el.phMarker.style.left = `${clamp((data.phValue / 14) * 100, 0, 100)}%`;
+            pushValidHistory(state.history.ph, data.phValue, timeStr);
+            phChart.setData(state.history.ph);
+          } else {
+            el.phVal.innerHTML = `--<span class="sensor-unit">pH</span>`;
+            el.phMeta.textContent = isFiniteNum(data.phVoltage) ? `Voltage: ${data.phVoltage.toFixed(3)} V` : "Voltage: -- V";
+            el.phStatus.textContent = data.phConnected ? "Unavailable" : "Disconnected";
+            el.phStatus.className = "sensor-state err";
+            el.phReadState.textContent = "Sensor Unavailable";
+            el.phMarker.classList.remove("active");
+            el.phError.textContent = "pH value unavailable (ADS1115 A0).";
+            el.phError.classList.add("visible");
+          }
+
+          // --- Turbidity Sensor (ADS1115 A3) ---
+          if (data.turbidityConnected && isFiniteNum(data.turbidityVoltage)) {
+            el.turbVal.innerHTML = `${data.turbidityVoltage.toFixed(3)}<span class="sensor-unit">V</span>`;
+            el.turbStatus.textContent = "Connected";
+            el.turbStatus.className = "sensor-state ok";
+            el.turbError.classList.remove("visible");
+            el.turbFill.style.width = `${clamp((data.turbidityVoltage / 3.3) * 100, 0, 100)}%`;
+            pushValidHistory(state.history.turb, data.turbidityVoltage, timeStr);
+            turbChart.setData(state.history.turb);
+          } else {
+            el.turbVal.innerHTML = `--<span class="sensor-unit">V</span>`;
+            el.turbStatus.textContent = "Error";
+            el.turbStatus.className = "sensor-state err";
+            el.turbFill.style.width = "0%";
+            el.turbError.textContent = "TURBIDITY SENSOR ERROR — Check ADS1115 Channel A3.";
+            el.turbError.classList.add("visible");
+          }
+          clarity = renderTurbidityHero(data.turbidityVoltage, data.turbidityConnected, true);
+
+          // --- Temperature Sensor (DS18B20 GPIO 4) ---
+          if (data.temperatureConnected && isFiniteNum(data.temperature)) {
+            const fahr = (data.temperature * 9) / 5 + 32;
+            el.tempVal.innerHTML = `${data.temperature.toFixed(2)}<span class="sensor-unit">&deg;C</span>`;
+            el.tempMeta.textContent = `${fahr.toFixed(1)} °F`;
+            el.tempStatus.textContent = "Connected";
+            el.tempStatus.className = "sensor-state ok";
+            el.tempError.classList.remove("visible");
+            el.tempFill.style.width = `${clamp((data.temperature / 50) * 100, 0, 100)}%`;
+            pushValidHistory(state.history.temp, data.temperature, timeStr);
+            tempChart.setData(state.history.temp);
+          } else {
+            el.tempVal.innerHTML = `--<span class="sensor-unit">&deg;C</span>`;
+            el.tempMeta.textContent = "-- °F";
+            el.tempStatus.textContent = data.temperatureConnected ? "Unavailable" : "Disconnected";
+            el.tempStatus.className = "sensor-state err";
+            el.tempFill.style.width = "0%";
+            el.tempError.textContent = "Temperature sensor disconnected (DS18B20 GPIO 4).";
+            el.tempError.classList.add("visible");
+          }
+        }
+
+        renderSystemStatus(data);
+        syncPumpStates(data);
+        renderProcessAnimation(data, clarity);
+      }
+
+      function clearLiveSensorReadings(bannerMsg) {
+        // Stop displaying old readings as live when ESP32 is disconnected
+        el.phVal.innerHTML = `--<span class="sensor-unit">pH</span>`;
+        el.phMeta.textContent = "Voltage: -- V";
+        el.phStatus.textContent = "Disconnected";
+        el.phStatus.className = "sensor-state err";
+        el.phReadState.textContent = "Not Measuring";
+        el.phMarker.classList.remove("active");
+        el.phStaleBadge.style.display = "none";
+        el.phError.textContent = bannerMsg;
+        el.phError.classList.add("visible");
+
+        el.turbVal.innerHTML = `--<span class="sensor-unit">V</span>`;
+        el.turbStatus.textContent = "Disconnected";
+        el.turbStatus.className = "sensor-state err";
+        el.turbFill.style.width = "0%";
+        el.turbStaleBadge.style.display = "none";
+        el.turbError.textContent = bannerMsg;
+        el.turbError.classList.add("visible");
+
+        el.tempVal.innerHTML = `--<span class="sensor-unit">&deg;C</span>`;
+        el.tempMeta.textContent = "-- °F";
+        el.tempStatus.textContent = "Disconnected";
+        el.tempStatus.className = "sensor-state err";
+        el.tempFill.style.width = "0%";
+        el.tempStaleBadge.style.display = "none";
+        el.tempError.textContent = bannerMsg;
+        el.tempError.classList.add("visible");
+
+        renderTurbidityHero(null, false, false);
+        renderSystemStatus(null);
+      }
+
+      function handleBackendDisconnect(errMessage, isManualStop = false) {
+        state.connected = false;
+        if (!isManualStop && state.shouldPoll) {
+          state.retryCount += 1;
+        }
+
+        setConnectionVisual("disconnected", "ESP32 DISCONNECTED");
+        updateConnectedIpDisplays();
+
+        const lostNotice = isManualStop
+          ? "Disconnected by user. Enter ESP32 IP and click CONNECT."
+          : `Connection lost (${errMessage}). Ensure this device and the ESP32 are on the same hotspot.`;
+
+        el.diagAlert.classList.add("visible");
+        el.diagAlertText.textContent = lostNotice;
+        el.retryCounterPill.textContent = isManualStop
+          ? "Stopped"
+          : (state.shouldPoll ? `Auto-retry #${state.retryCount}` : "Disconnected");
+
+        el.diagApiStatus.textContent = errMessage;
+        el.diagApiStatus.className = "diag-v err";
+        el.diagSensors.textContent = "System: -- · Pump: --";
+        el.diagSensors.className = "diag-v err";
+        el.diagPumps.textContent = "--";
+        el.diagPumps.className = "diag-v err";
+        el.diagLastSync.textContent = state.lastSuccessDate
+          ? `${formatTime(state.lastSuccessDate)} (Lost)`
+          : "Never";
+        el.diagLastSync.className = "diag-v err";
+
+        clearLiveSensorReadings(isManualStop ? "ESP32 disconnected." : `Connection lost: ${errMessage}`);
+
+        state.pumps.mini.known = false;
+        state.pumps.mini.confirmedRunning = false;
+        renderPumpUI();
+        renderProcessAnimation(null, { key: "unavailable", label: "DISCONNECTED" });
+      }
+
+      function syncPumpStates(data) {
+        const now = performance.now();
+        const maxMs = CONNECTION_CONFIG.MAX_PUMP_TIMEOUT_SEC * 1000;
+        const p = state.pumps.mini;
+        p.known = true;
+
+        if (data.pumpRunning) {
+          if (!p.confirmedRunning) {
+            p.localStartMs = now;
+          }
+          p.confirmedRunning = true;
+          p.durationMs = maxMs;
+          p.remainingMs = Math.max(0, maxMs - (now - p.localStartMs));
+          p.syncedAt = now;
+        } else {
+          p.confirmedRunning = false;
+          p.remainingMs = 0;
+          p.durationMs = 0;
+        }
+        renderPumpUI();
+      }
+
+      function renderPumpUI() {
+        const now = performance.now();
+        const maxMs = CONNECTION_CONFIG.MAX_PUMP_TIMEOUT_SEC * 1000;
+        const p = state.pumps.mini;
+
+        if (!p.known) {
+          el.miniBadge.textContent = "DISCONNECTED";
+          el.miniBadge.className = "pump-badge unknown";
+          el.miniModeLabel.textContent = state.activeIp ? "ESP32 disconnected" : "No ESP32 connected";
+          el.miniTimer.textContent = "120s Max";
+          el.miniBar.style.width = "0%";
+          return;
+        }
+        if (!p.confirmedRunning) {
+          el.miniBadge.textContent = "MINI PUMP OFF";
+          el.miniBadge.className = "pump-badge";
+          el.miniModeLabel.textContent = "Chamber 1 -> Chamber 2 Idle";
+          el.miniTimer.textContent = "0.0 s";
+          el.miniBar.style.width = "0%";
+          return;
+        }
+
+        const rem = Math.max(0, p.remainingMs - (now - p.syncedAt));
+        el.miniBadge.textContent = "MINI PUMP ON";
+        el.miniBadge.className = "pump-badge running";
+        el.miniModeLabel.textContent = "WATER TRANSFER ACTIVE";
+        el.miniTimer.textContent = `${(rem / 1000).toFixed(1)} s / 120s`;
+        el.miniBar.style.width = `${clamp((rem / maxMs) * 100, 0, 100)}%`;
+      }
+
+      function renderProcessAnimation(data, clarity) {
+        const isLive = Boolean(data) && state.connected;
+        const sysOn = isLive && data.systemRunning;
+        const miniOn = isLive && data.pumpRunning;
+        const allSensorsOk = sysOn && data.phConnected && data.turbidityConnected && data.temperatureConnected;
+
+        el.schematicWrap.classList.toggle("pump-active", miniOn);
+        el.schematicWrap.classList.toggle("backend-live", isLive);
+
+        el.svgMiniRing.setAttribute("stroke", miniOn ? "#00e5ff" : "#38bdf8");
+        el.svgPumpLabel.textContent = !isLive ? "OFFLINE" : (miniOn ? "MINI PUMP ON" : "MINI PUMP OFF");
+        el.svgPumpLabel.setAttribute("fill", miniOn ? "#00e5ff" : "#94b8d8");
+
+        el.svgPhBox.setAttribute("stroke", !sysOn ? "#5d80a6" : (data.phConnected ? "#00e5ff" : "#fb7185"));
+        el.svgPhStat.textContent = !sysOn ? "STOPPED" : (data.phConnected && isFiniteNum(data.phValue) ? `${data.phValue.toFixed(2)} pH` : "UNAVAIL");
+
+        el.svgTurbBox.setAttribute("stroke", !sysOn ? "#5d80a6" : (data.turbidityConnected ? "#38bdf8" : "#fb7185"));
+        el.svgTurbStat.textContent = !sysOn ? "STOPPED" : (data.turbidityConnected && isFiniteNum(data.turbidityVoltage) ? `${data.turbidityVoltage.toFixed(2)} V` : "ERROR");
+
+        el.svgTempBox.setAttribute("stroke", !sysOn ? "#5d80a6" : (data.temperatureConnected ? "#2dd4bf" : "#fb7185"));
+        el.svgTempStat.textContent = !sysOn ? "STOPPED" : (data.temperatureConnected && isFiniteNum(data.temperature) ? `${data.temperature.toFixed(1)} C` : "UNAVAIL");
+
+        el.svgEspBox.setAttribute("stroke", isLive ? "#10b981" : "#fb7185");
+        el.svgEspStat.textContent = isLive ? "CONNECTED" : "OFFLINE";
+        el.svgEspStat.setAttribute("fill", isLive ? "#6ee7b7" : "#fda4af");
+
+        el.svgUiBox.setAttribute("stroke", sysOn && data.turbidityConnected ? "#00e5ff" : "#5d80a6");
+        el.svgClarityStat.textContent = !isLive ? "OFFLINE" : (!sysOn ? "NOT MEASURING" : (clarity.key === "clean" ? "CLEARER" : clarity.key === "cloudy" ? "MORE TURBID" : "ERROR"));
+        el.svgClarityStat.setAttribute("fill", clarity.key === "clean" ? "#6ee7b7" : clarity.key === "cloudy" ? "#fde68a" : "#fda4af");
+
+        el.step1.classList.toggle("active", isLive);
+        el.step1Stat.textContent = !isLive ? "Offline" : (sysOn ? "Sample ready in Chamber 1" : "Standby");
+
+        el.step2.classList.toggle("active", miniOn);
+        el.step2Stat.textContent = !isLive ? "Offline" : (miniOn ? "WATER TRANSFER ACTIVE" : "MINI PUMP OFF");
+
+        el.step3.classList.toggle("active", sysOn && (data.phConnected || data.turbidityConnected || data.temperatureConnected));
+        el.step3Stat.textContent = !isLive
+          ? "Offline"
+          : (!sysOn ? "Not Measuring" : (allSensorsOk ? "Measuring all 3 sensors" : "Check unavailable sensor"));
+
+        el.step4.classList.toggle("active", isLive);
+        el.step4Stat.textContent = isLive ? `Connected (${data.systemMessage})` : "Offline";
+
+        el.step5.classList.toggle("active", sysOn);
+        el.step5Stat.textContent = !isLive ? "Not connected" : (sysOn ? `Synced at ${formatTime(state.lastSuccessDate)}` : "Measurement stopped");
+
+        el.step6.classList.toggle("active", isLive && !sysOn);
+        el.step6Stat.textContent = !isLive
+          ? "Waiting for backend"
+          : (sysOn ? `Active: ${clarity.label}` : "SYSTEM STOPPED — Not Measuring");
+      }
+
+      /* =======================================================================
+         8. DYNAMIC ESP32 API CLIENT, CONNECT / DISCONNECT & CONTROLS
+         ======================================================================= */
+      function classifyFetchError(err, timeoutMs) {
+        if (!navigator.onLine) {
+          return "This device's Wi-Fi / network appears offline.";
+        }
+        if (err && err.name === "AbortError") {
+          return `Request timeout (>${timeoutMs} ms) — ESP32 not reachable at ${state.activeIp}.`;
+        }
+        if (err && (err instanceof SyntaxError || err.name === "SyntaxError")) {
+          return "Invalid JSON response from ESP32 /api/status.";
+        }
+        if (err && (err instanceof TypeError || err.name === "TypeError")) {
+          if (window.location.protocol === "https:") {
+            return `Blocked by browser Mixed Content / Private Network rules (HTTPS page calling http://${state.activeIp}). Open the ESP32-hosted HTTP dashboard at http://${state.activeIp}/ or route through an HTTPS proxy.`;
+          }
+          return `ESP32 unreachable at ${state.activeIp} (wrong IP, different hotspot, or missing ESP32 CORS headers).`;
+        }
+        return err && err.message ? err.message : "Network error";
+      }
+
+      async function requestEsp32Json(path, timeoutMs = CONNECTION_CONFIG.REQUEST_TIMEOUT_MS) {
+        if (!state.activeIp) {
+          throw new Error("No ESP32 IP configured. Enter IP and click CONNECT.");
+        }
+        const url = `${state.baseUrl}${path}`;
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        const started = performance.now();
+        try {
+          const res = await fetch(url, { method: "GET", cache: "no-store", signal: ctrl.signal });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status} ${res.statusText || ""}`.trim());
+          }
+          const raw = await res.json();
+          const data = normalizeBackendPayload(raw);
+          const latency = Math.round(performance.now() - started);
+          return { data, latency };
+        } catch (err) {
+          throw new Error(classifyFetchError(err, timeoutMs));
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      let pollInFlight = false;
+      async function pollStatus() {
+        if (!state.shouldPoll || !state.activeIp || pollInFlight) return;
+        pollInFlight = true;
+        try {
+          const { data, latency } = await requestEsp32Json("/api/status");
+          if (state.shouldPoll) {
+            renderLivePayload(data, formatTime(new Date()), latency);
+          }
+        } catch (err) {
+          if (state.shouldPoll) {
+            handleBackendDisconnect(err && err.message ? err.message : "ESP32 unreachable", false);
+          }
+        } finally {
+          pollInFlight = false;
+        }
+      }
+
+      function stopPollingTimer() {
+        if (state.pollTimerId !== null) {
+          clearInterval(state.pollTimerId);
+          state.pollTimerId = null;
+        }
+      }
+
+      function startPollingTimer() {
+        stopPollingTimer();
+        state.pollTimerId = setInterval(pollStatus, CONNECTION_CONFIG.POLL_INTERVAL_MS);
+      }
+
+      async function connectToEsp32(rawIp) {
+        const parsed = validateAndNormalizeIp(rawIp);
+        if (!parsed.ok) {
+          state.shouldPoll = false;
+          stopPollingTimer();
+          state.activeIp = "";
+          state.baseUrl = "";
+          state.isSameOriginMode = false;
+          handleBackendDisconnect(parsed.error, false);
+          el.diagAlertText.textContent = parsed.error;
+          return;
+        }
+
+        state.activeIp = parsed.hostPort;
+        state.baseUrl = parsed.baseUrl;
+        state.isSameOriginMode = parsed.sameOrigin;
+        state.shouldPoll = true;
+        state.retryCount = 0;
+        el.espIpInput.value = parsed.hostPort;
+
+        if (el.saveIpChk.checked) {
+          try {
+            localStorage.setItem(STORAGE_KEYS.IP, parsed.hostPort);
+            localStorage.setItem(STORAGE_KEYS.SAVE_IP, "1");
+          } catch (_e) { /* ignore storage quota errors */ }
+        } else {
+          try {
+            localStorage.removeItem(STORAGE_KEYS.IP);
+            localStorage.setItem(STORAGE_KEYS.SAVE_IP, "0");
+          } catch (_e) { /* ignore */ }
+        }
+
+        setConnectionVisual("connecting", "ESP32 CONNECTING...");
+        updateConnectedIpDisplays();
+        el.diagAlert.classList.remove("visible");
+        el.diagApiStatus.textContent = `Testing ${parsed.sameOrigin ? "/api/status" : parsed.displayBase + "/api/status"}...`;
+        el.diagApiStatus.className = "diag-v warn";
+
+        try {
+          const { data, latency } = await requestEsp32Json("/api/status", 2800);
+          if (state.shouldPoll && state.activeIp === parsed.hostPort) {
+            renderLivePayload(data, formatTime(new Date()), latency);
+            startPollingTimer();
+          }
+        } catch (err) {
+          if (state.shouldPoll && state.activeIp === parsed.hostPort) {
+            handleBackendDisconnect(err && err.message ? err.message : "ESP32 not reachable", false);
+            startPollingTimer();
+          }
+        }
+      }
+
+      function disconnectFromEsp32() {
+        state.shouldPoll = false;
+        stopPollingTimer();
+        state.activeIp = "";
+        state.baseUrl = "";
+        state.isSameOriginMode = false;
+        state.retryCount = 0;
+        handleBackendDisconnect("Disconnected by user", true);
+        showCommandFeedback("err", "Disconnected from ESP32.");
+      }
+
+      async function sendControlRequest(path, actionLabel, confirmFn) {
+        if (state.commandInFlight) return;
+        if (!state.activeIp || !state.connected) {
+          showCommandFeedback("err", `Cannot send "${actionLabel}": ESP32 is disconnected.`);
+          return;
+        }
+
+        setButtonsBusy(true);
+        showCommandFeedback("loading", `Sending ${actionLabel} to ESP32...`);
+
+        try {
+          const { data, latency } = await requestEsp32Json(path, 2800);
+          renderLivePayload(data, formatTime(new Date()), latency);
+          showCommandFeedback("ok", confirmFn(data));
+        } catch (err) {
+          showCommandFeedback(
+            "err",
+            `${actionLabel} failed: ${err && err.message ? err.message : "ESP32 unreachable"}.`
+          );
+        } finally {
+          setButtonsBusy(false);
+        }
+      }
+
+      function sendSystemCommand(nextState) {
+        const label = nextState === "start" ? "START SYSTEM" : "STOP SYSTEM";
+        return sendControlRequest(
+          `/api/system?state=${encodeURIComponent(nextState)}`,
+          label,
+          (data) => `${label} confirmed: ${data.systemRunning ? "SYSTEM RUNNING" : "SYSTEM STOPPED"} (${data.pumpRunning ? "MINI PUMP ON" : "MINI PUMP OFF"}).`
+        );
+      }
+
+      function sendPumpCommand(nextState) {
+        const label = `Mini Pump ${nextState.toUpperCase()}`;
+        return sendControlRequest(
+          `/api/pump?name=mini&state=${encodeURIComponent(nextState)}`,
+          label,
+          (data) => `${label} confirmed by ESP32: ${data.pumpRunning ? "MINI PUMP ON" : "MINI PUMP OFF"}.`
+        );
+      }
+
+      /* =======================================================================
+         9. EVENT BINDINGS
+         ======================================================================= */
+      el.connForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        connectToEsp32(el.espIpInput.value);
+      });
+      el.disconnectBtn.addEventListener("click", () => disconnectFromEsp32());
+      el.saveIpChk.addEventListener("change", () => {
+        try {
+          localStorage.setItem(STORAGE_KEYS.SAVE_IP, el.saveIpChk.checked ? "1" : "0");
+          if (!el.saveIpChk.checked) localStorage.removeItem(STORAGE_KEYS.IP);
+          else if (state.activeIp) localStorage.setItem(STORAGE_KEYS.IP, state.activeIp);
+        } catch (_e) { /* ignore */ }
+      });
+
+      el.sysStartBtn.addEventListener("click", () => sendSystemCommand("start"));
+      el.sysStopBtn.addEventListener("click", () => sendSystemCommand("stop"));
+      el.miniOnBtn.addEventListener("click", () => sendPumpCommand("on"));
+      el.miniOffBtn.addEventListener("click", () => sendPumpCommand("off"));
+
+      /* =======================================================================
+         10. INTERACTIVE UNDERWATER BACKGROUND (HYDRODYNAMIC BUBBLES & CURRENTS)
+         ======================================================================= */
+      (() => {
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const canvas = document.getElementById("bubbleCanvas");
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+
+        const BUBBLE_COUNT = 38;
+        const bubbles = [];
+        const pointer = {
+          x: -9999,
+          y: -9999,
+          smoothX: -9999,
+          smoothY: -9999,
+          vx: 0,
+          vy: 0,
+          active: false
+        };
+
+        let width = 0;
+        let height = 0;
+        let dpr = 1;
+        let phase = 0;
+
+        function seedBubbles() {
+          bubbles.length = 0;
+          for (let i = 0; i < BUBBLE_COUNT; i++) {
+            const r = 1.4 + Math.random() * 4.4;
+            bubbles.push({
+              x: Math.random() * width,
+              y: Math.random() * height,
+              vx: (Math.random() - 0.5) * 0.15,
+              vy: -(0.28 + Math.random() * 0.55),
+              baseVy: -(0.28 + Math.random() * 0.55),
+              r,
+              wobble: Math.random() * Math.PI * 2,
+              wobbleSpeed: 0.015 + Math.random() * 0.02,
+              alpha: 0.1 + Math.random() * 0.24
+            });
+          }
+        }
+
+        function resize() {
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          width = window.innerWidth;
+          height = window.innerHeight;
+          canvas.width = Math.round(width * dpr);
+          canvas.height = Math.round(height * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          if (bubbles.length === 0) seedBubbles();
+        }
+        resize();
+        window.addEventListener("resize", resize, { passive: true });
+
+        window.addEventListener("pointermove", (e) => {
+          if (e.pointerType === "touch") return;
+          if (pointer.active) {
+            pointer.vx = Math.max(-24, Math.min(24, e.clientX - pointer.x));
+            pointer.vy = Math.max(-24, Math.min(24, e.clientY - pointer.y));
+          }
+          pointer.x = e.clientX;
+          pointer.y = e.clientY;
+          if (!pointer.active) {
+            pointer.smoothX = e.clientX;
+            pointer.smoothY = e.clientY;
+            pointer.active = true;
+          }
+        }, { passive: true });
+
+        window.addEventListener("pointerleave", () => {
+          pointer.active = false;
+        }, { passive: true });
+
+        function drawCurrentRibbons() {
+          const ribbons = [
+            { yFrac: 0.28, amp: 18, freq: 0.0042, speed: 0.85, color: "rgba(34, 211, 238, 0.045)" },
+            { yFrac: 0.54, amp: 24, freq: 0.0034, speed: -0.65, color: "rgba(56, 189, 248, 0.04)" },
+            { yFrac: 0.78, amp: 16, freq: 0.005, speed: 0.55, color: "rgba(45, 212, 191, 0.038)" }
+          ];
+
+          for (const r of ribbons) {
+            const baseY = height * r.yFrac;
+            ctx.beginPath();
+            for (let x = 0; x <= width; x += 28) {
+              let waveY = baseY + Math.sin(x * r.freq + phase * r.speed) * r.amp;
+              if (pointer.active) {
+                const dx = x - pointer.smoothX;
+                const dy = waveY - pointer.smoothY;
+                const distSq = dx * dx + dy * dy;
+                if (distSq < 48400) {
+                  const influence = 1 - Math.sqrt(distSq) / 220;
+                  waveY += Math.sign(dy || 1) * influence * 14;
+                }
+              }
+              if (x === 0) ctx.moveTo(x, waveY);
+              else ctx.lineTo(x, waveY);
+            }
+            ctx.strokeStyle = r.color;
+            ctx.lineWidth = 1.4;
+            ctx.stroke();
+          }
+        }
+
+        function tick() {
+          phase += 0.014;
+          ctx.clearRect(0, 0, width, height);
+
+          if (pointer.active) {
+            pointer.smoothX += (pointer.x - pointer.smoothX) * 0.14;
+            pointer.smoothY += (pointer.y - pointer.smoothY) * 0.14;
+            pointer.vx *= 0.9;
+            pointer.vy *= 0.9;
+
+            // Soft underwater caustic ambient glow beneath cursor
+            const glow = ctx.createRadialGradient(
+              pointer.smoothX, pointer.smoothY, 0,
+              pointer.smoothX, pointer.smoothY, 210
+            );
+            glow.addColorStop(0, "rgba(0, 229, 255, 0.075)");
+            glow.addColorStop(0.5, "rgba(56, 189, 248, 0.03)");
+            glow.addColorStop(1, "rgba(56, 189, 248, 0)");
+            ctx.fillStyle = glow;
+            ctx.fillRect(
+              pointer.smoothX - 210,
+              pointer.smoothY - 210,
+              420,
+              420
+            );
+          }
+
+          drawCurrentRibbons();
+
+          // Buoyant micro-bubbles reacting gently to pointer current
+          for (const b of bubbles) {
+            if (pointer.active) {
+              const dx = b.x - pointer.smoothX;
+              const dy = b.y - pointer.smoothY;
+              const dist = Math.hypot(dx, dy);
+              if (dist > 1 && dist < 135) {
+                const force = (1 - dist / 135) * 0.42;
+                b.vx += (dx / dist) * force + pointer.vx * 0.012;
+                b.vy += (dy / dist) * force + pointer.vy * 0.012;
+              }
+            }
+
+            b.vx *= 0.96;
+            b.vy += (b.baseVy - b.vy) * 0.04;
+            b.x += b.vx + Math.sin(b.wobble) * 0.22;
+            b.y += b.vy;
+            b.wobble += b.wobbleSpeed;
+
+            if (b.y < -14) {
+              b.y = height + 14;
+              b.x = Math.random() * width;
+              b.vx = 0;
+              b.vy = b.baseVy;
+            } else if (b.x < -14) {
+              b.x = width + 14;
+            } else if (b.x > width + 14) {
+              b.x = -14;
+            }
+
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+            ctx.fillStyle = `rgba(125, 211, 252, ${b.alpha})`;
+            ctx.fill();
+            ctx.strokeStyle = `rgba(0, 229, 255, ${b.alpha * 1.15})`;
+            ctx.lineWidth = 0.75;
+            ctx.stroke();
+          }
+
+          requestAnimationFrame(tick);
+        }
+        requestAnimationFrame(tick);
+      })();
+
+      /* =======================================================================
+         11. REALISTIC WATER-DROPLET CURSOR, FALLING TRAIL & CLICK SPLASH
+         ======================================================================= */
+      (() => {
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+        const canvas = document.getElementById("waterCursorCanvas");
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        const rootEl = document.documentElement;
+
+        const MAX_TRAIL_DROPS = 135;
+        const MAX_RIPPLES = 10;
+        const DROP_TINTS = [
+          { core: "rgba(186, 248, 255, 0.92)", mid: "rgba(34, 211, 238, 0.76)", edge: "rgba(3, 105, 161, 0.82)", rim: "rgba(165, 243, 252, 0.88)" },
+          { core: "rgba(207, 250, 254, 0.92)", mid: "rgba(56, 189, 248, 0.74)", edge: "rgba(7, 89, 133, 0.82)", rim: "rgba(125, 211, 252, 0.86)" },
+          { core: "rgba(165, 243, 252, 0.9)", mid: "rgba(0, 229, 255, 0.72)", edge: "rgba(12, 74, 110, 0.8)", rim: "rgba(186, 230, 253, 0.85)" }
+        ];
+
+        const droplets = [];
+        const ripples = [];
+
+        let width = 0;
+        let height = 0;
+        let dpr = 1;
+        let rafId = null;
+        let lastFrameTime = 0;
+        let lastMoveTime = 0;
+        let lastSpawnX = null;
+        let lastSpawnY = null;
+
+        const cursor = {
+          active: false,
+          visible: false,
+          targetX: -100,
+          targetY: -100,
+          x: -100,
+          y: -100,
+          vx: 0,
+          vy: 0,
+          tilt: 0,
+          clickPulse: 0
+        };
+
+        function activateCursor() {
+          if (!cursor.active) {
+            cursor.active = true;
+            rootEl.classList.add("water-cursor-active");
+          }
+        }
+
+        function deactivateCursor() {
+          if (cursor.active) {
+            cursor.active = false;
+            rootEl.classList.remove("water-cursor-active");
+          }
+          cursor.visible = false;
+          lastSpawnX = null;
+          lastSpawnY = null;
+        }
+
+        function resizeCanvas() {
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          width = window.innerWidth;
+          height = window.innerHeight;
+          canvas.width = Math.round(width * dpr);
+          canvas.height = Math.round(height * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        resizeCanvas();
+        window.addEventListener("resize", resizeCanvas, { passive: true });
+
+        function ensureLoop() {
+          if (!rafId) {
+            lastFrameTime = performance.now();
+            rafId = requestAnimationFrame(tick);
+          }
+        }
+
+        function pushDroplet(x, y, vx, vy, radius, gravity, maxLifeMs, baseAlpha) {
+          if (droplets.length >= MAX_TRAIL_DROPS) {
+            droplets.shift();
+          }
+          const tint = DROP_TINTS[Math.floor(Math.random() * DROP_TINTS.length)];
+          droplets.push({
+            x,
+            y,
+            vx,
+            vy,
+            radius,
+            gravity,
+            bornAt: performance.now(),
+            maxLifeMs,
+            baseAlpha,
+            tint
+          });
+        }
+
+        function spawnTrailDroplets(px, py, dx, dy, speed) {
+          // Spawn more falling droplets during fast cursor movement, fewer during slow movement
+          const clampedSpeed = Math.min(1800, speed);
+          const count = clampedSpeed > 650 ? 3 : (clampedSpeed > 240 ? 2 : 1);
+
+          for (let i = 0; i < count; i++) {
+            const spread = 42 + clampedSpeed * 0.12;
+            const originX = px + (Math.random() - 0.5) * 8;
+            const originY = py + 11 + (Math.random() - 0.5) * 6;
+            const vx = dx * 3.5 + (Math.random() - 0.5) * spread;
+            const vy = (Math.random() * 44 - 16) + Math.min(36, Math.abs(dy) * 1.4);
+            const radius = 1.45 + Math.random() * 2.55;
+            const gravity = 360 + Math.random() * 210;
+            const lifeMs = 480 + Math.random() * 380;
+            const baseAlpha = 0.58 + Math.random() * 0.36;
+            pushDroplet(originX, originY, vx, vy, radius, gravity, lifeMs, baseAlpha);
+          }
+        }
+
+        function spawnClickSplash(x, y) {
+          cursor.clickPulse = 1;
+
+          // Concentric expanding liquid surface ripples
+          if (ripples.length >= MAX_RIPPLES) ripples.shift();
+          ripples.push({
+            x,
+            y,
+            radius: 4,
+            maxRadius: 34,
+            bornAt: performance.now(),
+            maxLifeMs: 390,
+            lineWidth: 1.8,
+            alpha: 0.78
+          });
+          if (ripples.length >= MAX_RIPPLES) ripples.shift();
+          ripples.push({
+            x,
+            y,
+            radius: 2,
+            maxRadius: 48,
+            bornAt: performance.now() + 45,
+            maxLifeMs: 440,
+            lineWidth: 1.1,
+            alpha: 0.48
+          });
+
+          // Outward liquid micro-droplets that splash and fall naturally
+          const splashCount = 9 + Math.floor(Math.random() * 4);
+          for (let i = 0; i < splashCount; i++) {
+            const angle = (Math.PI * 2 * i) / splashCount + (Math.random() - 0.5) * 0.38;
+            const speed = 95 + Math.random() * 140;
+            pushDroplet(
+              x + Math.cos(angle) * 4,
+              y + Math.sin(angle) * 4 + 4,
+              Math.cos(angle) * speed,
+              Math.sin(angle) * speed - 48,
+              1.4 + Math.random() * 2.1,
+              420 + Math.random() * 160,
+              360 + Math.random() * 220,
+              0.82
+            );
+          }
+          ensureLoop();
+        }
+
+        function drawMiniDroplet(d, alpha, shrink) {
+          const r = Math.max(0.55, d.radius * shrink);
+          const speed = Math.hypot(d.vx, d.vy);
+          const stretch = 1 + Math.min(0.65, speed / 420);
+          // Pointed teardrop tail faces opposite velocity; rounded belly faces travel direction
+          const angle = speed > 4 ? Math.atan2(d.vy, d.vx) - Math.PI / 2 : 0;
+
+          ctx.save();
+          ctx.translate(d.x, d.y);
+          ctx.rotate(angle);
+          ctx.globalAlpha = alpha;
+
+          const tailLen = r * (1.55 * stretch);
+          const bellyY = r * 0.55;
+
+          ctx.beginPath();
+          ctx.moveTo(0, -tailLen);
+          ctx.bezierCurveTo(r * 0.48, -r * 0.55, r * 1.02, -r * 0.05, r * 0.96, bellyY);
+          ctx.bezierCurveTo(r * 0.92, bellyY + r * 0.88, r * 0.46, bellyY + r * 1.15, 0, bellyY + r * 1.15);
+          ctx.bezierCurveTo(-r * 0.46, bellyY + r * 1.15, -r * 0.92, bellyY + r * 0.88, -r * 0.96, bellyY);
+          ctx.bezierCurveTo(-r * 1.02, -r * 0.05, -r * 0.48, -r * 0.55, 0, -tailLen);
+          ctx.closePath();
+
+          const grad = ctx.createRadialGradient(-r * 0.25, bellyY - r * 0.15, r * 0.1, 0, bellyY * 0.6, r * 1.55);
+          grad.addColorStop(0, d.tint.core);
+          grad.addColorStop(0.55, d.tint.mid);
+          grad.addColorStop(1, d.tint.edge);
+
+          ctx.shadowBlur = 6;
+          ctx.shadowColor = "rgba(34, 211, 238, 0.45)";
+          ctx.fillStyle = grad;
+          ctx.fill();
+
+          ctx.strokeStyle = d.tint.rim;
+          ctx.lineWidth = 0.65;
+          ctx.stroke();
+
+          // Tiny crisp specular highlight
+          ctx.shadowBlur = 0;
+          ctx.beginPath();
+          ctx.arc(-r * 0.28, bellyY * 0.6, Math.max(0.35, r * 0.24), 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(255, 255, 255, 0.88)";
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        function drawMainWaterDroplet() {
+          if (!cursor.visible) return;
+
+          const speed = Math.hypot(cursor.vx, cursor.vy);
+          const stretchY = 1 + Math.min(0.14, speed * 0.00016) - cursor.clickPulse * 0.12;
+          const scaleX = 1 / Math.sqrt(Math.max(0.84, stretchY)) + cursor.clickPulse * 0.14;
+
+          ctx.save();
+          // Pointed teardrop tip sits directly at (cursor.x, cursor.y) for exact pointer accuracy
+          ctx.translate(cursor.x, cursor.y);
+          ctx.rotate(cursor.tilt);
+          ctx.scale(scaleX, stretchY);
+
+          // Main teardrop contour (apex tip at 0,0; bulbous rounded drop to y = 22.4)
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.bezierCurveTo(2.4, 4.8, 7.6, 9.8, 7.6, 14.8);
+          ctx.bezierCurveTo(7.6, 19.3, 4.2, 22.4, 0, 22.4);
+          ctx.bezierCurveTo(-4.2, 22.4, -7.6, 19.3, -7.6, 14.8);
+          ctx.bezierCurveTo(-7.6, 9.8, -2.4, 4.8, 0, 0);
+          ctx.closePath();
+
+          // Subtle cyan/aqua outer glow + translucent deep-blue/aqua liquid gradient
+          ctx.shadowBlur = 14;
+          ctx.shadowColor = "rgba(0, 229, 255, 0.58)";
+          const bodyGrad = ctx.createRadialGradient(-2.1, 11.8, 1.0, 0, 14.6, 13.5);
+          bodyGrad.addColorStop(0, "rgba(186, 248, 255, 0.42)");
+          bodyGrad.addColorStop(0.42, "rgba(14, 165, 233, 0.58)");
+          bodyGrad.addColorStop(0.82, "rgba(8, 76, 134, 0.72)");
+          bodyGrad.addColorStop(1, "rgba(56, 239, 255, 0.92)");
+          ctx.fillStyle = bodyGrad;
+          ctx.fill();
+
+          // Glossy liquid rim highlight
+          ctx.shadowBlur = 0;
+          const rimGrad = ctx.createLinearGradient(0, 0, 0, 22.4);
+          rimGrad.addColorStop(0, "rgba(224, 252, 255, 0.96)");
+          rimGrad.addColorStop(0.5, "rgba(56, 189, 248, 0.85)");
+          rimGrad.addColorStop(1, "rgba(125, 249, 255, 0.95)");
+          ctx.strokeStyle = rimGrad;
+          ctx.lineWidth = 1.15;
+          ctx.stroke();
+
+          // Lower internal caustic crescent (light refracted through bottom of water drop)
+          ctx.beginPath();
+          ctx.arc(0, 14.8, 5.2, 0.35 * Math.PI, 0.82 * Math.PI);
+          ctx.strokeStyle = "rgba(165, 243, 252, 0.75)";
+          ctx.lineWidth = 1.45;
+          ctx.lineCap = "round";
+          ctx.stroke();
+
+          // Primary glossy upper-left specular reflection highlight
+          ctx.save();
+          ctx.translate(-2.4, 11.6);
+          ctx.rotate(-0.42);
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 1.55, 3.05, 0, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(255, 255, 255, 0.9)";
+          ctx.fill();
+          ctx.restore();
+
+          // Small secondary refraction glint near lower-right belly
+          ctx.beginPath();
+          ctx.arc(2.8, 17.5, 0.95, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(224, 252, 255, 0.8)";
+          ctx.fill();
+
+          // Subtle apex micro-glint
+          ctx.beginPath();
+          ctx.arc(0, 2.2, 0.7, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+          ctx.fill();
+
+          ctx.restore();
+        }
+
+        window.addEventListener("pointermove", (e) => {
+          if (e.pointerType === "touch") {
+            deactivateCursor();
+            return;
+          }
+
+          activateCursor();
+          const now = performance.now();
+          const x = e.clientX;
+          const y = e.clientY;
+
+          if (!cursor.visible) {
+            cursor.visible = true;
+            cursor.x = x;
+            cursor.y = y;
+            cursor.targetX = x;
+            cursor.targetY = y;
+            lastSpawnX = x;
+            lastSpawnY = y;
+            lastMoveTime = now;
+            ensureLoop();
+            return;
+          }
+
+          cursor.targetX = x;
+          cursor.targetY = y;
+
+          const dx = x - lastSpawnX;
+          const dy = y - lastSpawnY;
+          const dist = Math.hypot(dx, dy);
+          const moveDt = Math.max(0.008, (now - lastMoveTime) / 1000);
+          const speed = dist / moveDt;
+
+          cursor.vx = dx / moveDt;
+          cursor.vy = dy / moveDt;
+
+          if (dist >= 4) {
+            const steps = Math.min(4, Math.max(1, Math.floor(dist / 16)));
+            for (let s = 1; s <= steps; s++) {
+              const t = s / steps;
+              spawnTrailDroplets(
+                lastSpawnX + dx * t,
+                lastSpawnY + dy * t,
+                dx / steps,
+                dy / steps,
+                speed
+              );
+            }
+            lastSpawnX = x;
+            lastSpawnY = y;
+            lastMoveTime = now;
+          }
+
+          ensureLoop();
+        }, { passive: true });
+
+        window.addEventListener("pointerdown", (e) => {
+          if (e.pointerType === "touch") {
+            deactivateCursor();
+            return;
+          }
+          if (e.pointerType === "mouse" && e.button !== 0) return;
+
+          activateCursor();
+          if (!cursor.visible) {
+            cursor.visible = true;
+            cursor.x = e.clientX;
+            cursor.y = e.clientY;
+            cursor.targetX = e.clientX;
+            cursor.targetY = e.clientY;
+          }
+          spawnClickSplash(e.clientX, e.clientY);
+        }, { passive: true });
+
+        document.addEventListener("pointerleave", (e) => {
+          if (e.relatedTarget === null) {
+            cursor.visible = false;
+            lastSpawnX = null;
+            lastSpawnY = null;
+          }
+        }, { passive: true });
+
+        window.addEventListener("blur", () => {
+          cursor.visible = false;
+          lastSpawnX = null;
+          lastSpawnY = null;
+        }, { passive: true });
+
+        function tick(now) {
+          const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+          lastFrameTime = now;
+
+          ctx.clearRect(0, 0, width, height);
+
+          // Responsive follow with very minimal fluid smoothing
+          if (cursor.visible) {
+            const follow = 1 - Math.exp(-36 * dt);
+            const prevX = cursor.x;
+            cursor.x += (cursor.targetX - cursor.x) * follow;
+            cursor.y += (cursor.targetY - cursor.y) * follow;
+
+            const instantVx = (cursor.x - prevX) / dt;
+            const targetTilt = Math.max(-0.34, Math.min(0.34, -instantVx * 0.00045));
+            cursor.tilt += (targetTilt - cursor.tilt) * Math.min(1, 18 * dt);
+            cursor.vx *= Math.pow(0.84, dt * 60);
+            cursor.vy *= Math.pow(0.84, dt * 60);
+          }
+
+          if (cursor.clickPulse > 0) {
+            cursor.clickPulse = Math.max(0, cursor.clickPulse - dt * 5.2);
+          }
+
+          // Update & draw expanding click water ripples
+          for (let i = ripples.length - 1; i >= 0; i--) {
+            const rp = ripples[i];
+            const age = now - rp.bornAt;
+            if (age < 0) continue;
+            if (age >= rp.maxLifeMs) {
+              ripples.splice(i, 1);
+              continue;
+            }
+            const progress = age / rp.maxLifeMs;
+            const easeOut = 1 - Math.pow(1 - progress, 3);
+            const r = rp.radius + (rp.maxRadius - rp.radius) * easeOut;
+            const alpha = rp.alpha * (1 - progress);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(rp.x, rp.y, r, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(56, 239, 255, ${alpha.toFixed(3)})`;
+            ctx.lineWidth = Math.max(0.5, rp.lineWidth * (1 - progress * 0.55));
+            ctx.shadowBlur = 8;
+            ctx.shadowColor = "rgba(34, 211, 238, 0.45)";
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Update & draw falling + scattering liquid water droplets
+          const drag = Math.pow(0.982, dt * 60);
+          for (let i = droplets.length - 1; i >= 0; i--) {
+            const d = droplets[i];
+            const age = now - d.bornAt;
+            if (age >= d.maxLifeMs || d.y > height + 24) {
+              droplets.splice(i, 1);
+              continue;
+            }
+
+            d.vx *= drag;
+            d.vy += d.gravity * dt;
+            d.x += d.vx * dt;
+            d.y += d.vy * dt;
+
+            const lifeRatio = Math.max(0, 1 - age / d.maxLifeMs);
+            const alpha = d.baseAlpha * Math.pow(lifeRatio, 1.25);
+            const shrink = 0.45 + 0.55 * lifeRatio;
+            drawMiniDroplet(d, alpha, shrink);
+          }
+
+          drawMainWaterDroplet();
+
+          if (cursor.visible || droplets.length > 0 || ripples.length > 0) {
+            rafId = requestAnimationFrame(tick);
+          } else {
+            rafId = null;
+          }
+        }
+      })();
+
+      /* =======================================================================
+         12. BOOTSTRAP (SAME-ORIGIN ESP32 OR RESTORED LOCALSTORAGE IP)
+         ======================================================================= */
+      const dirArrow = TURBIDITY_CONFIG.COMPARISON_DIRECTION === "lte" ? "≤" : "≥";
+      el.thresholdRefChip.textContent = `Threshold: ${TURBIDITY_CONFIG.CLEAR_THRESHOLD_VOLTS.toFixed(2)} V (${dirArrow} = CLEARER WATER)`;
+      el.turbMeta.textContent = `Threshold: ${TURBIDITY_CONFIG.CLEAR_THRESHOLD_VOLTS.toFixed(2)} V`;
+
+      setInterval(renderPumpUI, 100);
+
+      let initialIp = "";
+      try {
+        const saveFlag = localStorage.getItem(STORAGE_KEYS.SAVE_IP);
+        el.saveIpChk.checked = saveFlag === null ? true : saveFlag === "1";
+        const saved = localStorage.getItem(STORAGE_KEYS.IP);
+        if (saved && saved !== "10.248.222.57") initialIp = saved;
+      } catch (_e) { /* ignore storage restrictions */ }
+
+      // If served directly from the ESP32 itself (HTTP LAN IP), prefer current origin relative paths
+      if (isHostedDirectlyOnEsp32("") && /^\d{1,3}(?:\.\d{1,3}){3}$/.test(window.location.hostname)) {
+        initialIp = window.location.host;
+      }
+
+      // Fall back to the configured current ESP32 IP (10.95.67.57) if no saved/origin IP exists
+      if (!initialIp && CONNECTION_CONFIG.DEFAULT_ESP32_IP) {
+        initialIp = CONNECTION_CONFIG.DEFAULT_ESP32_IP;
+      }
+
+      if (initialIp) {
+        el.espIpInput.value = initialIp;
+        connectToEsp32(initialIp);
+      } else {
+        setConnectionVisual("disconnected", "ESP32 DISCONNECTED");
+        updateConnectedIpDisplays();
+        el.diagAlert.classList.add("visible");
+        setSensorsNotMeasuring("Disconnected", "Not Measuring");
+        renderTurbidityHero(null, false, false);
+        renderSystemStatus(null);
+        renderPumpUI();
+        renderProcessAnimation(null, { key: "unavailable", label: "DISCONNECTED" });
+      }
+    })();
+  </script>
+</body>
+</html>
